@@ -82,8 +82,14 @@
       </h2>
       <div class="live-edit-status" id="liveEditPanel">
         <span id="liveEditStatus" role="status" aria-live="polite"></span>
-        <button type="button" class="mini" id="liveEditRefresh">Refresh active values</button>
-        <button type="button" class="mini" id="liveEditReapply">Reapply draft</button>
+        <div class="live-edit-actions">
+          <button type="button" class="mini" id="liveEditRefresh"
+            title="Reload the running recipe's accepted settings into this form. Discards edits that have not been applied."
+            aria-label="Reset form to run: discard pending edits and reload accepted run settings">Reset form to run</button>
+          <button type="button" class="mini" id="liveEditReapply"
+            title="Check the running recipe's settings, then retry your pending edits. Use after an edit was rejected or its result is uncertain."
+            aria-label="Retry my changes: send pending edits to the running recipe again">Retry my changes</button>
+        </div>
       </div>
       <div class="body">
         <details class="sub" id="runSetupSection">
@@ -333,6 +339,12 @@
           <div class="kv"><span>Step remaining</span><span id="rRemain">—</span></div>
           <div class="kv"><span>Beam exposure left</span><span id="rBeam">—</span></div>
         </div>
+        <div class="run-growth">
+          <span>Ellipsometry thickness <b id="rThickness">—</b></span>
+          <span>Growth, last 10 min <b id="rGrowth">—</b></span>
+          <span title="Current thickness plus estimated growth per cycle times cycles remaining">
+            Est. final thickness <b id="rFinalThickness">—</b></span>
+        </div>
       </div>
     </section>
 
@@ -489,8 +501,6 @@
               ><span class="unit">Torr</span></span>
           </div>
         </div>
-        <div class="run-growth">Ellipsometry thickness <b id="rThickness">—</b>
-          <span>·</span> Growth, last 10 min <b id="rGrowth">—</b></div>
         <div class="kv"><span>Controller</span><span id="augerController">—</span></div>
         <div class="kv"><span>Channel</span><span id="augerChannel">—</span></div>
         <div class="note" id="augerPressureError"></div>
@@ -545,6 +555,8 @@
         <div class="kv" style="margin-top:0"><span>FS-1 stream</span><span id="ellStream">—</span></div>
         <div class="kv"><span>Points this acquisition</span><span id="ellPoints">—</span></div>
         <div class="kv"><span>Live fit</span><span id="ellLive">—</span></div>
+        <div style="margin-top:8px"><button id="ellResetCollection" type="button">Reset collection</button>
+          <span id="ellCollectionStatus" class="hint" aria-live="polite"></span></div>
         <div class="hint" style="margin-top:6px">Read-only — the reactor
           subscribes to the instrument's broadcast and never writes to it. The
           live fit is the FS-1's own and is a sanity check, not the answer: the
@@ -573,7 +585,7 @@
       </section>
 
       <section class="card" data-card="events">
-        <h2>Event log</h2>
+        <h2>Event log <span class="hint" style="text-transform:none;letter-spacing:0">Last 72 h restored after restart · full history in config/event_history.jsonl</span></h2>
         <div class="body"><div id="events"></div></div>
       </section>
     </div>
@@ -682,7 +694,7 @@
     <div class="body" id="hcpesEditor"></div>
   </details>
 
-  <div class="pageversion">Reactor Interface 2.1.6</div>
+  <div class="pageversion">Reactor Interface 2.1.7</div>
 </section>
 
 </main>

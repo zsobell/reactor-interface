@@ -26,7 +26,7 @@ export function createRunGrowth() {
       && Number.isFinite(now) && Number.isFinite(recv)
       && now - recv >= -2 && now - recv <= 5
       && ell.last_thickness != null && Number.isFinite(thickness);
-    if (!fresh) return {thickness: "—", growth: "—"};
+    if (!fresh) return {thickness: "—", growth: "—", estimated: "—"};
 
     const displayUnit = ell.last_thickness_unit || "";
     const display = `${thickness.toFixed(2)}${displayUnit ? ` ${displayUnit}` : ""}`;
@@ -51,13 +51,20 @@ export function createRunGrowth() {
       b.count++;
       bins.set(p.cycle, b);
     }
-    if (bins.size < 2) return {thickness: display, growth: "—"};
+    if (bins.size < 2) return {thickness: display, growth: "—", estimated: "—"};
     const means = [...bins].map(([x, b]) => [x, b.sum / b.count]);
     const xbar = means.reduce((sum, p) => sum + p[0], 0) / means.length;
     const ybar = means.reduce((sum, p) => sum + p[1], 0) / means.length;
     const denom = means.reduce((sum, p) => sum + (p[0] - xbar) ** 2, 0);
     const slope = means.reduce((sum, p) => sum + (p[0] - xbar) * (p[1] - ybar), 0) / denom;
+    const total = Number(run.cycles_total);
+    const completed = Number(run.cycle_number);
+    const remaining = active && run.cycles_total != null && run.cycle_number != null
+      && Number.isInteger(total) && total > 0 && Number.isFinite(completed)
+      && completed >= 0 && completed <= total ? total - completed : null;
     return {thickness: display,
-      growth: `~${slope >= 0 ? "+" : ""}${slope.toFixed(2)}${displayUnit ? ` ${displayUnit}` : ""}/cycle`};
+      growth: `~${slope >= 0 ? "+" : ""}${slope.toFixed(2)}${displayUnit ? ` ${displayUnit}` : ""}/cycle`,
+      estimated: remaining == null ? "—"
+        : `~${(thickness + slope * remaining).toFixed(2)}${displayUnit ? ` ${displayUnit}` : ""}`};
   };
 }

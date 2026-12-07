@@ -31,7 +31,7 @@ from .control.hcpes import HcpesController, HCPES_SUPPLIES
 from .control.sweep import SweepController
 from .control.run_coordinator import RunCoordinator, RunSession
 from .control.clock import Clock
-from . import datalog, instances
+from . import datalog, event_history, instances
 from .datalog import DataLogger
 from .recording import RecordingService
 from .telemetry import Telemetry
@@ -152,29 +152,33 @@ class Supervisor:
         # Compact read-only scrollback for Hardware sensor popups. The full
         # telemetry rows above stay capped at one hour for the Run charts.
         self.sensor_history: deque[dict[str, Any]] = deque(maxlen=SENSOR_HISTORY_SAMPLES)
-        #: A long scrollback, because 250 was nowhere near enough: one run emits
-        #: roughly ten events a cycle, so a 150-cycle run pushed the whole
-        #: pre-start out of the buffer before anyone could read it. This is only
-        #: the in-memory copy the UI scrolls; every event is ALSO written to
-        #: server.log by _event(), which rotates and is the permanent record.
-        #: Everything that happened, oldest dropped first. 200k is far more than
-        #: any run produces (a 150-cycle run logs a few hundred), and the run's
-        #: own copy on disk is unbounded - see DataLogger.write_event.
-        self.events: deque[dict[str, Any]] = deque(maxlen=200000)
+        #: Current-process scrollback plus the last 72 hours restored at startup.
+        #: Events are never removed while the process runs; the unbounded
+        #: event_history.jsonl archive is the permanent record between runs too.
+        self.events: deque[dict[str, Any]] = deque()
         #: Just the bad news, kept separately so it does not have to be found by
         #: scrolling the event log (Zach, 2026-09-09). Same entries, same
         #: objects - a subset, not a second source of truth.
-        self.errors: deque[dict[str, Any]] = deque(maxlen=200000)
-        # Restart spans two processes. Import its compact durable journal so
-        # the replacement's ordinary Event Log and Error Log explain what the
-        # parent did and why a failed child may have disappeared.
+        self.errors: deque[dict[str, Any]] = deque()
+        # Rebuild the visible 72-hour scrollback after restart. The archive
+        # itself is never trimmed. Lifecycle events can be written by a child
+        # process before Supervisor exists, so merge their separate journal.
         lifecycle = instances.read_lifecycle_events(path=self.paths.lifecycle_events)
         self._last_lifecycle_event_at = max((e["t"] for e in lifecycle), default=0.0)
-        self.events.extend(lifecycle)
+        cutoff = self.clock.wall() - event_history.VISIBLE_SECONDS
+        recent = event_history.recent(self.paths.event_history, now=self.clock.wall())
+        recent.extend(e for e in lifecycle if e["t"] >= cutoff)
+        recent.sort(key=lambda e: e["t"])
+        seen = set()
+        for entry in recent:
+            key = (entry["t"], entry["kind"], entry["message"])
+            if key not in seen:
+                self.events.append(entry)
+                seen.add(key)
         self.error_log_cleared_at = max(
-            (e["t"] for e in lifecycle if e.get("kind") == "errors_cleared"),
+            (e["t"] for e in self.events if e.get("kind") == "errors_cleared"),
             default=0.0)
-        self.errors.extend(e for e in lifecycle
+        self.errors.extend(e for e in self.events
                            if e.get("kind") in self.ERROR_KINDS
                            and e["t"] > self.error_log_cleared_at)
 
@@ -275,6 +279,7 @@ class Supervisor:
 
         self._prestart = PrestartController(
             self, store=self.prestart_recipes, clock=self.clock)
+        self._prestart_capture_active = False
 
         # Background fill-pressure regulation
         self._fill = FillController(self)
@@ -990,6 +995,13 @@ class Supervisor:
                 self.recording.submit_sensor_sample(self.sensor_archive, sensor_row)
         if self.recipes.busy:
             self.recording.submit_run_sample(sample, prog, blank=stale)
+        if self._prestart_capture_active:
+            state = self.prestart
+            self.recording.submit_prestart_sample(
+                sample, dict(self.valve_state),
+                {key: state.get(key) for key in (
+                    "state", "phase", "step_id", "running", "primed",
+                    "current", "lit")}, stale)
         await self._publish()
 
     # ====================================================================== #
@@ -1394,15 +1406,37 @@ class Supervisor:
         params = dict(params or {})
         recipe_id = params.pop("recipe_id", None)
         revision = params.pop("recipe_revision", None)
+        run_name = str(params.pop("run_name", "") or "")
         await self._prestart.start(
             params, recipe_id=recipe_id,
-            expected_revision=int(revision) if revision is not None else None)
+            expected_revision=int(revision) if revision is not None else None,
+            run_name=run_name)
+
+    async def begin_prestart_recording(self, run_name: str, recipe_name: str) -> None:
+        path = await self.recording.start_prestart_capture(
+            run_name, recipe_name, self.clock.wall())
+        self._prestart_capture_active = True
+        self.report_event("recording", f"pre-start data recording to {path}")
+
+    async def finish_prestart_recording(self, reason: str,
+                                        run_name: str = "") -> None:
+        if not self._prestart_capture_active:
+            return
+        self._prestart_capture_active = False
+        try:
+            await self.recording.finish_prestart_capture(
+                reason, self.clock.wall(), run_name)
+        except Exception as exc:
+            self.report_event("error", f"could not close pre-start recording: {exc}")
 
     async def stop_prestart(self) -> None:
         await self._prestart.stop()
 
     async def abort_prestart(self) -> None:
-        await self._prestart.abort()
+        try:
+            await self._prestart.abort()
+        finally:
+            await self.finish_prestart_recording("aborted")
 
     def consume_prestart_primed(self) -> None:
         self._prestart.consume_primed()
@@ -1896,6 +1930,7 @@ class Supervisor:
                timestamp: float | None = None) -> None:
         entry = {"t": self.clock.wall() if timestamp is None else timestamp,
                  "kind": kind, "message": message}
+        event_history.append(self.paths.event_history, entry)
         self.events.append(entry)
         if kind in self.ERROR_KINDS:
             self.errors.append(entry)

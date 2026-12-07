@@ -190,6 +190,33 @@ def parse_sidecar(text: str) -> Sidecar:
     return Sidecar(fs_time=fs, reactor_epoch=ep, index=idx)
 
 
+def sidecar_as_dyn(text: str) -> DynData:
+    """Use the recorded live measurements as the final ellipsometry table."""
+    reader = csv.DictReader(io.StringIO(text))
+    metadata = {"point_index", "fs_time_s", "reactor_epoch", "reactor_iso",
+                "thickness_unit"}
+    names = ["Time"] + [name for name in (reader.fieldnames or [])
+                        if name not in metadata]
+    columns: dict[str, list[float]] = {name: [] for name in names}
+    for row in reader:
+        try:
+            fs_time = float(row["fs_time_s"])
+            float(row["reactor_epoch"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        columns["Time"].append(fs_time)
+        for name in names[1:]:
+            try:
+                columns[name].append(float(row[name]))
+            except (KeyError, TypeError, ValueError):
+                columns[name].append(float("nan"))
+    if not columns["Time"]:
+        raise ValueError("sidecar has no usable measurement rows")
+    return DynData(names=names, columns=columns, wavelengths=[],
+                   time=columns["Time"], thickness_col="thickness_live",
+                   thickness_unit="", time_unit="s")
+
+
 # --------------------------------------------------------------------------- #
 #  The time map:  reactor_epoch = a + b * fs_time
 # --------------------------------------------------------------------------- #
@@ -565,11 +592,13 @@ def merge_text(
     dyn_text: str,
     sidecar_text: str,
     reactor_run_text: str | None = None,
+    *,
+    use_sidecar: bool = False,
     **kw,
 ) -> MergeResult:
     """Convenience wrapper: parse raw file contents and merge. ``reactor_run_text``
     is the automatic reactor run export (``<stamp>_<slug>_run.csv``)."""
-    dyn = parse_dyn_file(dyn_text)
+    dyn = sidecar_as_dyn(sidecar_text) if use_sidecar else parse_dyn_file(dyn_text)
     side = parse_sidecar(sidecar_text)
     run = parse_reactor_run(reactor_run_text) if reactor_run_text else None
     return merge(dyn, side, run, **kw)

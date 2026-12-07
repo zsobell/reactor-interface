@@ -51,6 +51,7 @@ const restartStored = new Map([['reactor.restart.success', '2.0.2']]);
 globalThis.sessionStorage = {getItem: k => restartStored.get(k) ?? null,
   setItem: (k, v) => restartStored.set(k, v), removeItem: k => restartStored.delete(k)};
 const requested = [];
+const requestBodies = new Map();
 const prestartRecipe = {schema_version:1, id:'current-prestart',
   name:'Current pre-start', description:'', revision:1, builtin:true,
   parameters:[], start_steps:[], abort_steps:[]};
@@ -61,8 +62,9 @@ const hcpesPlan = {schema_version:1, id:'current-hcpes-plan', name:'Current HCPE
     parameter_settle_s:3, condition_settle_mode:'time',
     plasma_min_current_a:.0001, recovery_window_s:30, reignite_pulse_s:1,
     reignite_settle_s:1, qualified_samples:5}, axes:[]};
-globalThis.fetch = async url => {
+globalThis.fetch = async (url, options = {}) => {
   requested.push(url);
+  if(options.body) requestBodies.set(url, JSON.parse(options.body));
   if(url === '/api/prestart/capabilities')
     return {ok:true, json:async () => ({schema_version:1, targets:[]})};
   if(url === '/api/prestart/recipes')
@@ -98,6 +100,8 @@ assert.ok(requested.includes('/api/run_params'), 'server settings loaded');
 assert.ok(requested.includes('/api/events'), 'event history loaded');
 assert.match(elements.get('events').innerHTML, /seeded startup event/,
   'seeded event history renders before a new telemetry event arrives');
+assert.match(elements.get('events').innerHTML, /2023/,
+  'event timestamps include a date and year');
 assert.match(elements.get('smoothHint').textContent, /off/, 'page reads extracted chart settings during bootstrap');
 // A connected socket alone did not catch the telemetry crash: exercise the
 // actual page render path before treating bootstrap as healthy.
@@ -194,9 +198,20 @@ assert.match(control.liveAlerts(oldWorkerError)[0].msg,/old session/,
 oldWorkerError.logging.hcpes.active=false;
 assert.equal(control.liveAlerts(oldWorkerError).length,0,
   'HCPES error chip clears as soon as its recording owner closes');
+const prestartFailure = {logging:{active:false,run_export:{active:false},
+  prestart:{active:true},ellipsometer:{active:false},hcpes:{active:false},
+  errors:{prestart:'disk full'}},recipe:{},prestart:{},power_supplies:[]};
+assert.match(control.liveAlerts(prestartFailure)[0].msg,/disk full/,
+  'active pre-start recording failures appear in the header');
+prestartFailure.logging.prestart.active=false;
+assert.equal(control.liveAlerts(prestartFailure).length,0,
+  'pre-start recording alert clears after capture closes');
 elements.get('preSection').open = false;
+elements.get('p_run_name').value = 'MoExp1';
 await elements.get('preStartBtn').onclick();
 assert.ok(requested.includes('/api/prestart/start'), 'pre-start launch is sent');
+assert.equal(requestBodies.get('/api/prestart/start')?.run_name, 'MoExp1',
+  'pre-start launch carries the experiment name into its recording');
 assert.equal(elements.get('preSection').open, false,
   'starting pre-start leaves the recipe section collapsed');
 const formHandler = elements.get('aldParams').events.input;

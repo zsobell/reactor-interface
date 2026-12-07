@@ -590,6 +590,10 @@ Three tabs (`localStorage`-persisted): **Run**, **Hardware**, **Diagnostics**.
   pre-start, and Initiate/Stop fill pulse. A **phase strip** highlights the
   active phase with a live countdown, sized to whichever phases the current
   mode has (4 for EE-ALD, 2 for EE-CVD).
+  During a live edit, **Reset form to run** discards pending form changes and
+  reloads accepted run settings. **Retry my changes** checks the accepted
+  settings and resends pending edits after a rejected or uncertain response.
+  The status and both actions stay visible together on narrow screens.
 - **Run monitor** (right column, top): two stacked canvas panels — chamber
   pressure (log, optionally smoothed via a collapsible panel with a
   centered moving average; the axis stays on the raw scale so smoothing
@@ -713,6 +717,7 @@ run is one thing to open, copy or send:
 
 ```
 data/Mo-015/
+    Mo-015_260821_131256_prestart.jsonl       pre-start trace, if used
     Mo-015_260821_131320_run.csv              trace, by time
     Mo-015_260821_131320_bycycle.csv          trace, by fractional cycle
     Mo-015_260821_131320_run_params.txt       the settings, readable
@@ -740,6 +745,16 @@ being navigable. Details that matter:
   when the run begins. Windows will not rename a file with an open handle, so
   that closes, moves, and reopens in append mode; nothing already captured is
   lost. A sidecar opened *during* a run goes straight into the folder.
+- **Pre-start capture** opens before the first sequence action. Its JSONL file
+  contains a local date and time, elapsed seconds, event type, and payload on
+  every line. Samples include sensor values, channel freshness, commanded valve
+  state and pre-start progress; live FS-1 points and event messages are also
+  recorded. Recording continues after the sequence primes until Start run or
+  Abort pre-start. `run_start`, `aborted`, `failed`, and `interrupted` entries
+  explain how the trace ended. If the run name was blank at Pre-start, the file
+  starts in `data/unnamed-prestart/` and moves into the named run folder when
+  that run starts. A pre-start recording failure is reported in the Event and
+  Error logs; it does not add a hardware action.
 - The **merged file** is written next to the reactor run it was built from
   (`/api/ellipsometer/merge`), not loose in `data/`.
 - `/api/data/files` recurses (`rglob`) and reports each name **relative to the
@@ -801,6 +816,12 @@ conditions that are wrong **right now** and clear when the condition clears;
 historical errors and flags remain in the Diagnostics logs and per-run files.
 A latched recording failure is promoted only while the exact recording stream
 that suffered it is still active.
+The Event Log shows local dates and times. Events append immediately to
+`config/event_history.jsonl`, including pre-start and time between runs. On
+server restart, the preceding 72 hours are restored into the Event and Error
+Log panels; older lines remain in the archive. The archive is append-only and
+has no automatic retention limit. Clearing the Error Log hides old errors from
+that panel without deleting the event archive.
 
 The HCPES builder separates the **initial plasma condition** from the ordered
 sweep blocks. Its Ar, stage, grid, collimating and steering values are used to
@@ -816,11 +837,22 @@ sidecar of `(fs_time -> reactor_clock)` pairs. Afterwards you refit the run in
 the FS-1 software, download that file, drop it in here with this run's sidecar
 and run export, and get back one plot-ready CSV, keyed by fractional cycle
 number with reignite-paused samples dropped.
+The Analysis page also offers **use sidecar as final ellipsometry data**. Select
+it to merge the live sidecar values directly, without uploading a refit file.
+It resets to unchecked when the page or sidecar list reloads. In that mode,
+`thickness_live` is the recorded FS-1 live fit; the refit remains the preferred
+final analysis when available. Both modes save the merged CSV beside the
+selected run or sidecar and load it into the plots.
 
 The Run tab also shows the latest fresh broadcast thickness and a rough growth
 per cycle over the last 10 minutes. It averages observations within each cycle
 before fitting a line, clears on a new run or unit change, and hides the guide
 when the stream is stale. This live guide does not replace the later FS-1 refit.
+The Run panel now places this guide alongside **Est. final thickness**, which
+adds the estimated growth per cycle times the remaining fractional cycles to
+the latest thickness. It appears only when a run has valid cycle progress and
+at least two observed cycles in the recent window. It is a browser-local
+projection, not an instrument command or a recorded result.
 
 The output is a **union of instants, not a resampling**: every reactor sample
 keeps its own row (ellipsometry columns blank) and every FS-1 measurement gets

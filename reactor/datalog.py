@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import json
+import math
 from functools import wraps
 import re
 import time
@@ -152,6 +153,12 @@ class DataLogger:
         self.run_dir: Path | None = None
         self.run_stem: str = ""
         self._run_prestart_recipe: dict | None = None
+        # One ordered event + measurement record from pre-start initiation to
+        # run handoff (or abort). This is separate from the run-only CSV.
+        self._prestart_fh = None
+        self.prestart_path: Path | None = None
+        self.prestart_started_at: float | None = None
+        self.prestart_rows = 0
 
     def report_error(self, channel: str, exc: Exception) -> None:
         """Latch failures: a later successful row cannot repair missing data."""
@@ -433,6 +440,102 @@ class DataLogger:
             return f"{self.run_name}_{stamp}"
         return f"{stamp}_{slug}" if slug else stamp
 
+    @staticmethod
+    def _json_safe(value: Any) -> Any:
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        if isinstance(value, dict):
+            return {key: DataLogger._json_safe(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [DataLogger._json_safe(item) for item in value]
+        return value
+
+    def _write_prestart(self, kind: str, timestamp: float, **details: Any) -> None:
+        if self._prestart_fh is None:
+            return
+        entry = {
+            "t": timestamp,
+            "iso_time": datetime.fromtimestamp(timestamp).isoformat(timespec="milliseconds"),
+            "elapsed_s": round(timestamp - (self.prestart_started_at if self.prestart_started_at is not None else timestamp), 3),
+            "type": kind,
+            **details,
+        }
+        try:
+            self._prestart_fh.write(json.dumps(self._json_safe(entry),
+                                               ensure_ascii=False, allow_nan=False) + "\n")
+            self._prestart_fh.flush()
+            self.prestart_rows += 1
+        except Exception as exc:
+            self.report_error("prestart", exc)
+
+    @record_errors("prestart")
+    def start_prestart_capture(self, run_name: str, recipe_name: str,
+                               started_at: float) -> Path:
+        """Open before the first pre-start action, in the intended run folder."""
+        if self._prestart_fh is not None:
+            self.finish_prestart_capture("superseded", started_at)
+        name = sanitize_run_name(run_name) or "unnamed-prestart"
+        directory = self.dir / name
+        directory.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.fromtimestamp(started_at).strftime("%y%m%d_%H%M%S")
+        stem = self._collision_stem(directory, f"{name}_{stamp}",
+                                    ("_prestart.jsonl",))
+        handles, paths = self._open_exclusive_bundle(
+            directory, stem, ("_prestart.jsonl",))
+        self._prestart_fh, self.prestart_path = handles[0], paths[0]
+        self.prestart_started_at = started_at
+        self.prestart_rows = 0
+        self._write_prestart("start", started_at, run_name=run_name,
+                             recipe_name=recipe_name)
+        return self.prestart_path
+
+    def write_prestart_sample(self, sample: dict[str, Any],
+                              valves: dict[str, bool], state: dict[str, Any],
+                              stale: set[str] | None = None) -> None:
+        if self._prestart_fh is not None:
+            self._write_prestart("sample", float(sample["t"]),
+                                 channels={k: v for k, v in sample.items() if k != "t"},
+                                 stale_channels=sorted(stale or ()),
+                                 commanded_valves=valves, prestart=state)
+
+    def write_prestart_ellipsometer_point(self, point: Any) -> None:
+        if self._prestart_fh is not None:
+            self._write_prestart("ellipsometer", point.t_recv,
+                                 index=point.index, fs_time_s=point.time_s,
+                                 thickness_live=point.thickness,
+                                 thickness_unit=point.thickness_unit,
+                                 fit_diff=point.fit_diff,
+                                 intensity=point.intensity, temp=point.temp,
+                                 align_x=point.align_x, align_y=point.align_y,
+                                 raw=point.raw)
+
+    def finish_prestart_capture(self, reason: str, finished_at: float,
+                                 run_name: str = "") -> Path | None:
+        """Close after preceding worker writes; move to the actual run if renamed."""
+        if self._prestart_fh is None:
+            return self.prestart_path
+        self._write_prestart(reason, finished_at, run_name=run_name,
+                             run_file=self.run_path.name if reason == "run_start"
+                             and self.run_path else None)
+        self._close_files("prestart", self._prestart_fh)
+        self._prestart_fh = None
+        path = self.prestart_path
+        if reason == "run_start" and self.run_dir is not None and path is not None:
+            name = sanitize_run_name(run_name) or "unnamed-prestart"
+            if path.parent != self.run_dir or not path.name.startswith(name + "_"):
+                stamp = datetime.fromtimestamp(self.prestart_started_at or finished_at).strftime(
+                    "%y%m%d_%H%M%S")
+                stem = self._collision_stem(self.run_dir, f"{name}_{stamp}",
+                                            ("_prestart.jsonl",))
+                destination = self.run_dir / f"{stem}_prestart.jsonl"
+                try:
+                    path.rename(destination)
+                    self.prestart_path = destination
+                except OSError as exc:
+                    self.report_error("prestart move", exc)
+        self.prestart_started_at = None
+        return self.prestart_path
+
     @record_errors("run")
     def start_run_export(self, recipe_name: str, started_at: float) -> Path:
         """Open a per-run CSV, named on the run's own start time and saved
@@ -493,9 +596,12 @@ class DataLogger:
 
     def write_event(self, entry: dict[str, Any]) -> None:
         """Append one event to the run's event log, and to its error log if it
-        is bad news. No-op outside a run - between runs the event buffer and
-        server.log are the record. Never raises: losing a log line must not
+        is bad news. No-op outside a run - between runs the permanent event
+        archive is the record. Never raises: losing a log line must not
         take down whatever was being reported."""
+        if self._prestart_fh is not None:
+            self._write_prestart("event", float(entry.get("t") or time.time()),
+                                 event_kind=entry.get("kind"), message=entry.get("message"))
         if self._events_fh is None:
             return
         stamp = datetime.fromtimestamp(
@@ -686,6 +792,7 @@ class DataLogger:
         self.started_at = None
 
     def close(self) -> None:
+        self.finish_prestart_capture("interrupted", time.time())
         self.stop()
         self.stop_run_export()
         self.stop_ellipsometer_capture()
@@ -761,6 +868,12 @@ class DataLogger:
             "rows": self.rows,
             "started_at": self.started_at,
             "dir": str(self.dir),
+            "prestart": {
+                "active": self._prestart_fh is not None,
+                "path": str(self.prestart_path) if self.prestart_path else None,
+                "rows": self.prestart_rows,
+                "started_at": self.prestart_started_at,
+            },
             "run_export": {
                 "active": self.run_export_active,
                 "path": str(self.run_path) if self.run_path else None,

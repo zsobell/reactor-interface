@@ -272,13 +272,21 @@ configured setup, and reads ~1.8 µA DC.
 
 ### Film Sense FS-1 ellipsometer
 
-In-situ, **read-only**, over a direct link-local Ethernet link —
-`169.254.1.1:4001`, confirmed on the wire 2026-08-06. The instrument broadcasts
+In-situ, **read-only**, at `128.138.143.143:4001` (`fs.local`'s IPv4
+address on 2026-11-20). The hostname's IPv6 path accepted a connection but
+did not deliver points, so the reactor config uses IPv4 explicitly.
+The former link-local address `169.254.1.1:4001` still accepted a connection
+but sent no measurement points after the network change. The instrument broadcasts
 every dynamic-mode measurement unsolicited on that port at ~1 Hz; this program
 subscribes, timestamps each point with the reactor clock, and writes a
 per-acquisition sidecar. It **never writes to the instrument** — the trigger
 sockets on 4000 and 4010 (how the old LabVIEW program triggered measurements)
 are deliberately untouched.
+
+The Hardware tab's **Reset collection** button closes the current sidecar and
+waits for a new FS-1 data set before opening another. Points from the current
+data set are ignored after the reset. This changes recording only and does not
+send any command to the FS-1.
 
 The stream's live thickness is the instrument's uncalibrated fit and is **not**
 treated as truth. The point of the sidecar is to put a *refit* file, downloaded

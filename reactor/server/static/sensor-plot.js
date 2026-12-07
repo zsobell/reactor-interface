@@ -1,6 +1,6 @@
 "use strict";
 import {nearestFinitePoint, resolveAxisRange} from "./analysis-plot.js";
-import {navigateSensorRange, reduceSensorPoints, sensorTimeRange} from "./sensor-plot-data.js";
+import {navigateSensorRange, reduceSensorPoints, sensorTimeRange, trimSensorPoints} from "./sensor-plot-data.js";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -199,11 +199,8 @@ function draw(){
 function append(t,value){
   if(!Number.isFinite(t)) return;
   const next=Number.isFinite(value) ? value : null;
-  const last=points.at(-1);
-  // A popup can remain open all day. Keep live updates compact as well.
-  if(last && t-last[0] < 2 && Number.isFinite(last[1]) === Number.isFinite(next))
-    points[points.length-1]=[t,next];
-  else points.push([t,next]);
+  points.push([t,next]);
+  trimSensorPoints(points);
   draw();
 }
 function scheduleHistory(){
@@ -220,11 +217,13 @@ function scheduleHistory(){
       if(!response.ok) throw new Error("Sensor history is unavailable.");
       const data=await response.json();
       if(requestId!==historyRequestId) return;
-      const live=points.at(-1);
+      const lastHistoryTime=data.samples.at(-1)?.[0] ?? -Infinity;
+      const live=points.filter(([t])=>t>lastHistoryTime);
       points.length=0;
       for(const [t,value] of data.samples)
         points.push([t,Number.isFinite(value) ? value : null]);
-      if(live && live[0] > (points.at(-1)?.[0] ?? -Infinity)) points.push(live);
+      points.push(...live);
+      trimSensorPoints(points);
       availableFrom=data.availableFrom ?? availableFrom;
       historyError="";
       draw();

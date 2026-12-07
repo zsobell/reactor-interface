@@ -125,6 +125,8 @@ Three tabs:
   without an end follows live data. Drag to zoom or hover and use arrow keys to
   pan/zoom. A five-second sensor scrollback is saved in
   `data/sensor_history.sqlite3` and remains available across server restarts.
+  **Reset collection** closes the current local FS-1 sidecar and waits for its
+  next data set; the reactor sends no command to the instrument.
 - **Diagnostics** — a valve-identification sweep tool, data logging, a
   visual **HCPES characterization** grid builder/live monitor, connections
   table (every device, the FS-1 included), and the event log. A
@@ -132,6 +134,8 @@ Three tabs:
   off setpoint, a dead plasma, a disconnected device — and clears itself the
   moment the condition does; the log is the history. Post-run ellipsometer sync
   lives on the Analysis page, next to the plots it feeds.
+  Events outside runs are archived in `config/event_history.jsonl`; the last
+  72 hours return to the Event Log after a server restart.
 
 Plus a separate **[Analysis page](reactor/server/static/analysis.html)** at
 `/analysis` for post-run plotting — a persistent run-data grid and a dedicated
@@ -199,6 +203,7 @@ by cycle; the merged file is that plus ellipsometry.
 
 ```
 data/Mo-015/
+    Mo-015_260821_131256_prestart.jsonl       pre-start samples and events, if used
     Mo-015_260821_131320_run.csv              trace, by time
     Mo-015_260821_131320_bycycle.csv          trace, by fractional cycle
     Mo-015_260821_131320_run_params.txt       the settings, in plain text
@@ -270,6 +275,7 @@ reactor/
   recording.py                ordered file work on a dedicated recording thread
   hcpes_recording.py          immutable raw/qualified/point/campaign bundles
   datalog.py                  manual/run/by-cycle CSVs and ellipsometer sidecars
+  event_history.py            append-only event archive and restart scrollback
   run_identity.py             display names and date-based run file identities
   run_setup.py                versioned, loadable settings captured with new runs
   run_report.py               pure formatting of readable run parameters

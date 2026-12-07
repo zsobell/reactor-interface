@@ -1,6 +1,9 @@
 """Published frames are stable and slow viewers do not block control."""
 import asyncio
+import json
+import math
 import sys
+from types import SimpleNamespace
 
 from reactor.testing.virtual_reactor import VirtualReactor
 from tests._support import Checker
@@ -28,6 +31,21 @@ async def main():
         sup.unsubscribe(q)
         await sup._publish()
         c.check("unsubscribed viewers receive no frames", q.empty())
+
+        # The FS-1 can report an infinite fit residual. Python's JSON writer
+        # emits Infinity, which every browser rejects before rendering a frame.
+        sup.ellipsometer = SimpleNamespace(status=lambda: {"last_fit_diff": math.inf})
+        sup.snapshot["pressure"] = math.nan
+        sup.prestart["receipts"] = [{"reading": -math.inf}]
+        clean = sup.state()
+        c.check("FS-1 infinity becomes null", clean["ellipsometer"]["last_fit_diff"] is None)
+        c.check("nested non-finite readings become null",
+                clean["snapshot"]["pressure"] is None
+                and clean["prestart"]["receipts"][0]["reading"] is None)
+        c.check("published state is strict browser JSON",
+                bool(json.dumps(clean, allow_nan=False)))
+        c.check("source readings remain untouched", math.isnan(sup.snapshot["pressure"]))
+        sup.ellipsometer = None
     return c.summary()
 
 

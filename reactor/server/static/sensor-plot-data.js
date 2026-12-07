@@ -14,6 +14,10 @@ export function navigateSensorRange([from,to], key){
   return null;
 }
 
+export function trimSensorPoints(points, maximum=36000, retained=30000){
+  if(points.length > maximum) points.splice(0, points.length-retained);
+}
+
 export function reduceSensorPoints(points, from, to, buckets=700){
   const visible = points.filter(([t]) => Number.isFinite(t) && t >= from && t <= to);
   if(visible.length <= buckets * 2) return visible;

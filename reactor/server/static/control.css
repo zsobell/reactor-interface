@@ -445,9 +445,11 @@
     .pre-param{grid-template-columns:1fr 1fr}
     .pre-param button{grid-column:2;justify-self:end}
   }
-  .live-edit-status{display:flex;align-items:center;gap:8px;min-height:24px;
-    margin:0 14px;color:var(--dim);font:11px var(--mono)}
-  .live-edit-status span{flex:1}
+  .live-edit-status{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;
+    min-height:36px;padding:6px 14px;border-bottom:1px solid var(--line);
+    background:#0d1117;color:var(--dim);font:11px var(--mono)}
+  .live-edit-status span{flex:1;min-width:150px}
+  .live-edit-actions{display:flex;flex-wrap:wrap;gap:6px}
   .live-edit-status span[data-state="pending"]{color:var(--warn)}
   .live-edit-status span[data-state="applied"]{color:var(--ok)}
   .live-edit-status span[data-state="rejected"],
@@ -486,8 +488,9 @@
   .phase .fill{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);width:0;transition:width .25s linear}
   .phase.beam .fill{background:var(--hot)}
   .runstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:1px 16px}
-  .run-growth{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);
-              color:var(--dim);font-size:11.5px;white-space:nowrap;overflow-x:auto}
+  .run-growth{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:9px;
+              padding-top:8px;border-top:1px solid var(--line);
+              color:var(--dim);font-size:11.5px}
   .run-growth b{color:var(--fg);font-family:var(--mono);font-weight:600}
   .charthint{font-size:11px;color:var(--dim);font-weight:400;text-transform:none;letter-spacing:0}
 

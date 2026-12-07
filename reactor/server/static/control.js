@@ -24,6 +24,10 @@ const updateRunGrowth = createRunGrowth();
 const num = (v,d=3) =>
   (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
 const clock = t => new Date(t*1000).toLocaleTimeString();
+const eventStamp = t => new Date(t*1000).toLocaleString([], {
+  year:"numeric", month:"2-digit", day:"2-digit",
+  hour:"2-digit", minute:"2-digit", second:"2-digit"
+});
 
 /** Pressure spans decades, so fixed notation is useless. */
 function sci(v, digits=2){
@@ -436,6 +440,7 @@ function recipe(s){
   const growth = updateRunGrowth(s);
   $("rThickness").textContent = growth.thickness;
   $("rGrowth").textContent = growth.growth;
+  $("rFinalThickness").textContent = growth.estimated;
   const running = ["running","paused","aborting"].includes(r.state);
   const editable = ["running","paused"].includes(r.state);
   runForms.setRunActive(editable, r.started_at, r.params_revision);
@@ -601,6 +606,10 @@ function ellipsometer(s){
   const e = s.ellipsometer;
   if(!e) return;
   const stream = $("ellStream"), live = $("ellLive"), pts = $("ellPoints");
+  const reset = $("ellResetCollection"), collectionStatus = $("ellCollectionStatus");
+  if(reset) reset.disabled = !e.enabled;
+  if(collectionStatus) collectionStatus.textContent = e.waiting_for_new
+    ? "Waiting for a new FS-1 data set" : "";
   if(!e.enabled){
     if(stream){ stream.textContent = "disabled in config"; stream.style.color = "var(--dim)"; }
     if(pts) pts.textContent = "—";
@@ -620,7 +629,8 @@ function ellipsometer(s){
   if(pts){
     pts.textContent = e.capture_active
       ? `${e.capture_rows||0}` + (e.capture_file ? ` · ${e.capture_file}` : "")
-      : (e.points_seen ? `none · ${e.points_seen} seen since start` : "—");
+      : (e.waiting_for_new ? "Waiting for new data set"
+        : (e.points_seen ? `none · ${e.points_seen} seen since start` : "—"));
     pts.style.color = e.capture_active ? "var(--fg)" : "var(--dim)";
   }
   if(live){
@@ -668,6 +678,7 @@ export function liveAlerts(s){
     activeRecordingChannels.add(channel);
   if(logging.run_export?.active) for(const channel of ["run", "bycycle", "events", "parameters"])
     activeRecordingChannels.add(channel);
+  if(logging.prestart?.active) activeRecordingChannels.add("prestart");
   if(logging.ellipsometer?.active) for(const channel of ["ellipsometer", "ellipsometer move"])
     activeRecordingChannels.add(channel);
   if(logging.hcpes?.active) for(const channel of ["worker", "queue"])
@@ -719,14 +730,6 @@ export function liveAlerts(s){
   out.sort((a, b) => (b.bad ? 1 : 0) - (a.bad ? 1 : 0));   // errors first
   return out;
 }
-/* The event log the panel renders. Seeded once from /api/events (the server
-   keeps 20000) and then appended from each telemetry frame, which carries only
-   the last 200 - shipping the whole buffer 5x a second would be about a MB/s of
-   repetition, which is precisely the wrong thing to do over Tailscale.
-
-   Keyed by timestamp+message to drop the overlap between the seed and the first
-   few frames. Two genuinely identical events in the same millisecond would
-   collapse into one; that is a fair trade for not double-printing every reload. */
 const MAX_CHIPS = 4;
 
 /* Repaints only when the set of conditions actually changes - this runs at
@@ -746,19 +749,8 @@ function renderAlertChips(live){
                     >+${rest} more</div>` : ""));
 }
 
-/* The event log the panel renders. Seeded once from /api/events (the server
-   keeps 20000) and then appended from each telemetry frame, which carries only
-   the last 200 - shipping the whole buffer 5x a second would be about a MB/s of
-   repetition, which is precisely the wrong thing to do over Tailscale.
-
-   Keyed by timestamp+message to drop the overlap between the seed and the first
-   few frames. Two genuinely identical events in the same millisecond would
-   collapse into one; that is a fair trade for not double-printing every reload. */
-const LOG_CAP = 200000;          // matches the server's own buffer
-
-/* Two panels, one mechanism: an event list and the errors-only subset. Both
-   are seeded once and tailed from every frame, and both dedupe on
-   timestamp+message so the seed and the first frames do not double-print. */
+/* Seed full event and error scrollbacks once; telemetry then tails the last
+   200 entries without resending the whole history on every frame. */
 function makeLog(){ return {rows: [], seen: new Set()}; }
 const EVENT_LOG = makeLog();
 const ERROR_LOG = makeLog();
@@ -784,16 +776,12 @@ function pushLog(log, list){
     log.rows.push(e);
     added++;
   }
-  if(log.rows.length > LOG_CAP){
-    log.rows = log.rows.slice(-LOG_CAP);
-    log.seen = new Set(log.rows.map(e => `${e.t}|${e.message}`));
-  }
   return added;
 }
 
 function renderLog(el, rows){
   setHtml(el, rows.slice().reverse().map(e =>
-    `<div><span class="t">${clock(e.t)}</span>
+    `<div><span class="t">${eventStamp(e.t)}</span>
      <span class="k-${esc(e.kind)}">${esc(e.message)}</span></div>`).join(""));
 }
 
@@ -1007,6 +995,7 @@ $("preStartBtn").onclick = async () => {
     await post("/api/prestart/start", {
       ...launch.values, recipe_id:launch.recipe_id,
       recipe_revision:launch.recipe_revision,
+      run_name:runForms.runParams().run_name,
     });
   }catch(_){}
 };
@@ -1129,6 +1118,14 @@ $("fillStart").onclick = async () => {
 $("fillStop").onclick = () => post("/api/fill/stop");
 $("logStart").onclick  = () => post("/api/log/start", {label: $("logLabel").value || null});
 $("logStop").onclick   = () => post("/api/log/stop");
+$("ellResetCollection").onclick = async () => {
+  const button = $("ellResetCollection");
+  button.disabled = true;
+  try{
+    await post("/api/ellipsometer/reset-collection");
+  }catch(_){}
+  finally{ button.disabled = false; }
+};
 
 // ---------------------------------------------------------------- bootstrap
 let pageDisposed = false;

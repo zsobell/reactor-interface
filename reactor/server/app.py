@@ -298,21 +298,18 @@ def create_app(cfg: ReactorConfig | None = None, *, paths: StatePaths | None = N
         return {"ok": True, "aperture_lifetime": state}
 
     @app.get("/api/events")
-    async def get_events(limit: int = 20000) -> dict[str, Any]:
-        """The event scrollback, newest `limit` entries.
+    async def get_events(limit: int | None = None) -> dict[str, Any]:
+        """The event scrollback, optionally limited to newest entries.
 
-        The live telemetry frame carries only the last 200 - see Supervisor's
-        state() for why - so the browser seeds its log from here once and then
-        appends. The default is a seed size, not the buffer size: the buffer
-        holds 200 000 and shipping all of them at once would be tens of MB over
-        Tailscale. Pass `limit` to reach further back. Every event is also in
-        server.log permanently, and a run's own events are in its folder; this
-        is the in-memory copy, and it starts empty after a restart.
+        The live telemetry frame carries only the last 200. On restart the
+        in-memory scrollback is restored from the permanent event archive for
+        the preceding 72 hours; subsequent events append normally.
         """
-        return {"events": list(sup.events)[-limit:]}
+        rows = list(sup.events)
+        return {"events": rows[-limit:] if limit is not None and limit > 0 else rows}
 
     @app.get("/api/errors")
-    async def get_errors(limit: int = 20000) -> dict[str, Any]:
+    async def get_errors(limit: int | None = None) -> dict[str, Any]:
         """The error scrollback: the same entries as /api/events, filtered to
         the kinds worth finding without scrolling (errors and flags).
 
@@ -320,7 +317,8 @@ def create_app(cfg: ReactorConfig | None = None, *, paths: StatePaths | None = N
         the browser keeps the two panels separately seeded and tailed, and
         because a run writes the same split to disk (`*_errors.log`).
         """
-        return {"errors": list(sup.errors)[-limit:],
+        rows = list(sup.errors)
+        return {"errors": rows[-limit:] if limit is not None and limit > 0 else rows,
                 "cleared_at": sup.error_log_cleared_at}
 
     @app.post("/api/errors/clear")
@@ -1099,6 +1097,15 @@ def create_app(cfg: ReactorConfig | None = None, *, paths: StatePaths | None = N
         await sup.recording.stop_manual_log()
         sup._event("log", "logging stopped")
         return sup.recording.status()
+
+    @app.post("/api/ellipsometer/reset-collection")
+    async def reset_ellipsometer_collection() -> dict[str, Any]:
+        """Rotate local capture and wait for the next FS-1 data set."""
+        if sup.ellipsometer is None:
+            raise HTTPException(status_code=409, detail="ellipsometer is disabled")
+        await sup.recording.reset_ellipsometer_collection()
+        sup._event("ellipsometer", "collection reset; waiting for new data set")
+        return {"ok": True, "ellipsometer": sup.state()["ellipsometer"]}
 
     # -- ellipsometer sync ----------------------------------------------- #
     #  Post-run: put a *refit* FS-1 dynamic file back onto the reactor clock,

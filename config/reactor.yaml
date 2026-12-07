@@ -520,13 +520,14 @@ power_supplies:
 #  on TCP <host>:4001 (~1 Hz). The reactor subscribes and timestamps each point
 #  with its own clock into a per-acquisition sidecar, so a *refit* dynamic file
 #  downloaded from the FS-1 afterwards can be put back onto the reactor clock
-#  (Diagnostics tab -> Ellipsometer sync). The reactor NEVER writes to the
+#  (Analysis page -> Ellipsometer sync). The reactor NEVER writes to the
 #  instrument; the trigger sockets on 4000/4010 are deliberately untouched.
-#  Confirmed on the wire 2026-08-06: direct link-local Ethernet, 169.254.1.1.
+#  fs.local resolves to 128.138.143.143 on 2026-11-20. Use IPv4 explicitly:
+#  the name's IPv6 path connected but did not deliver measurement points.
 ellipsometer:
   enabled: true
   label: "FS-1 Ellipsometer"
-  host: "169.254.1.1"
+  host: "128.138.143.143"
   port: 4001
   idle_gap_s: 5.0
 

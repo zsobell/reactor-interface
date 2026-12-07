@@ -86,6 +86,26 @@ async def ellipsometer_lifecycle(c, missing_device):
                     status["connected"] and status["points_seen"] == 1
                     and status["capture_rows"] == 1 and status["capture_active"]
                     and path.is_relative_to(root.resolve()) and "12.5" in path.read_text())
+            from reactor.server.app import create_app
+            from tests._support import asgi_call
+            app = create_app(supervisor=sup)
+            code, result = await asgi_call(
+                app, "POST", "/api/ellipsometer/reset-collection")
+            c.check("reset route closes local capture and reports wait state",
+                    code == 200 and result["ellipsometer"]["waiting_for_new"]
+                    and not result["ellipsometer"]["capture_active"])
+            client.emit(EllipsometerPoint.from_fields(
+                {"n": 2, "Time": 1, "Thick(nm).1": 13}, t_recv=1700000001.0))
+            await sup.recording.drain()
+            c.check("reset route ignores rest of current data set",
+                    sup.state()["ellipsometer"]["waiting_for_new"]
+                    and not sup.state()["ellipsometer"]["capture_active"])
+            client.emit(EllipsometerPoint.from_fields(
+                {"n": 1, "Time": 0, "Thick(nm).1": 14}, t_recv=1700000002.0))
+            await sup.recording.drain()
+            c.check("next data set resumes capture after route reset",
+                    sup.state()["ellipsometer"]["capture_rows"] == 1
+                    and not sup.state()["ellipsometer"]["waiting_for_new"])
             if missing_device:
                 c.check("failed device connection is visible while available devices connect",
                         not sup.mfcs["ar"].connected and "unplugged" in sup.mfcs["ar"].last_error

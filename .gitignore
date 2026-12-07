@@ -41,6 +41,7 @@ Desktop.ini
 /config/hcpes_analysis_plots.json
 /config/aperture_lifetime.json
 /config/server_lifecycle.jsonl
+/config/event_history.jsonl
 
 # Local browser/visual-QA fixtures
 /.visual-state/

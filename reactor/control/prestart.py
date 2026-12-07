@@ -73,7 +73,8 @@ class PrestartController:
         }
 
     async def start(self, params: dict, *, recipe_id: str | None = None,
-                    expected_revision: int | None = None) -> None:
+                    expected_revision: int | None = None,
+                    run_name: str = "") -> None:
         if self.abort_task is not None and not self.abort_task.done():
             raise RuntimeError("pre-start cleanup is still in progress")
         if self.state.get("running"):
@@ -109,6 +110,12 @@ class PrestartController:
             "step_remaining_s": None, "current": None, "lit": False,
             "strikes": 0, "receipts": [],
         }
+        begin_recording = getattr(self.sup, "begin_prestart_recording", None)
+        if begin_recording is not None:
+            try:
+                await begin_recording(run_name, recipe.name)
+            except Exception as exc:
+                self.sup.report_event("error", f"could not open pre-start recording: {exc}")
         self.task = asyncio.create_task(
             self._run(recipe, self.params, expected_revision), name="prestart")
         self.sup.report_event("recipe", f"pre-start sequence started: {recipe.name}")
@@ -242,6 +249,10 @@ class PrestartController:
                         self.sup.report_event(
                             "error", f"pre-start could not ground {switch}: {exc}")
             self.state["running"] = False
+            if not self.state.get("cleanup_available"):
+                finish_recording = getattr(self.sup, "finish_prestart_recording", None)
+                if finish_recording is not None:
+                    await finish_recording("failed")
 
     async def _run_steps(self, steps: tuple[ResolvedStep, ...], *,
                          cleanup: bool = False) -> list[str]:

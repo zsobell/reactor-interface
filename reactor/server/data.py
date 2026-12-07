@@ -178,8 +178,9 @@ class DataFiles:
         return {"deleted": removed}
 
     def merge(self, dyn_text: str, sidecar: str, reactor_run: str = "",
-              channels: str = "", filename: str = "refit") -> dict:
-        if not dyn_text.strip():
+              channels: str = "", filename: str = "refit",
+              use_sidecar: bool = False) -> dict:
+        if not use_sidecar and not dyn_text.strip():
             raise HTTPException(400, "empty refit file body")
         side_text = self.in_data_dir(sidecar).read_text(encoding="utf-8", errors="replace")
         run_text = None
@@ -189,6 +190,7 @@ class DataFiles:
         chans = [c.strip() for c in channels.split(",") if c.strip()] or None
         try:
             result = ell.merge_text(dyn_text, side_text, run_text,
+                                    use_sidecar=use_sidecar,
                                     reactor_channels=chans)
         except ValueError as exc:
             raise HTTPException(400, str(exc))
@@ -300,9 +302,11 @@ def create_data_router(
 
     @router.post("/api/ellipsometer/merge")
     async def merge(request: Request, sidecar: str, reactor_run: str = "",
-                    channels: str = "", filename: str = "refit"):
-        text = (await request.body()).decode("utf-8", errors="replace")
+                    channels: str = "", filename: str = "refit",
+                    use_sidecar: bool = False):
+        text = "" if use_sidecar else (await request.body()).decode(
+            "utf-8", errors="replace")
         return await asyncio.to_thread(files.merge, text, sidecar, reactor_run,
-                                       channels, filename)
+                                       channels, filename, use_sidecar)
 
     return router

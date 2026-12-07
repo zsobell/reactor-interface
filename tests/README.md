@@ -162,6 +162,7 @@ Supervisor integration with fake devices and isolated file/number processing.
 | `test_dose_pulses.py` | ALD/CVD repeated precursor dose counts, closed-valve waits, and cycle duration |
 | `test_prestart.py` | The operator pre-start sequence: happy path, unlimited-retry strike, a drop mid-hold restarting the hold, grounding the beam however it ends |
 | `test_prestart_recipes.py` | Pre-start schema/capability coverage, protected Current recipe parity, typed parameter resolution and fail-closed target/action validation |
+| `test_prestart_recording.py` | Named pre-start trace covers primed samples, events and live FS-1 points; run handoff, failure and abort close it correctly |
 | `test_prestart_recipe_api.py` | Recipe CRUD/select/preview APIs, revision conflicts, restart persistence, corrupt-schema refusal and atomic/concurrent writes without hardware construction |
 | `test_prestart_sequence.py` | Capability-driven custom execution, immutable launch/cleanup snapshots, alternate targets, partial-failure cleanup, abort idempotence and stale-review refusal before commands |
 | `test_run_export.py` | The automatic per-run files: run CSV opens on start and closes on completion/abort, back-to-back runs don't collide, EE-ALD/EE-CVD rows retain aperture lifetime seconds, and the run-parameters report has a correct gas-schedule summary in both modes |
@@ -173,6 +174,7 @@ Supervisor integration with fake devices and isolated file/number processing.
 | `test_cycle_numbering.py` | Fractional cycle numbers: the clock freezing on a reignite/pause, monotonicity across a cycle boundary, the by-cycle export dropping frozen samples, and `recipe_step` naming a freeze itself (`reignite` vs `pause`) rather than a separate 0/1 column |
 | `test_ellipsometer_decode.py` | The FS-1 wire format: record decoding against real captured bytes, resync past garbage, field-name-keyed parsing |
 | `test_ellipsometer_merge.py` | The post-run join: dyn-file parsing (both shapes, minutes vs seconds), the time-map fit, the combined by-cycle merge and its warnings |
+| `test_event_history.py` | Events append before a run, survive restart, restore only 72 hours of visible scrollback, and remain in the permanent archive |
 | `test_docs.py` | The docs still describe THIS program: poll rates, hardware addresses, the channel map, MFC register addresses and run-file names quoted in prose are checked against the config and code, every module and test is listed where it should be, and superseded claims plus HCPES mA/acquisition-order and active-only header-error semantics are pinned. Reads files only |
 | `test_sample_freshness.py` | The run export blanking a channel on rows where it was not resampled: state columns always filled, a slow channel blank on the ticks it missed and present on the ones it made, and the run-name prefix reaching the filename |
 | `test_keithley_supplies.py` | The four DC supplies: *IDN? parsing, and above all WHEN their outputs are switched — coils on at pre-start, off at run end/abort, untouched by a reignite; the sample bias only *armed* at pre-start since 2026-08-26. The "not cycled by a reignite" assertion is the load-bearing one |
@@ -234,7 +236,7 @@ test no longer requires a pre-existing repository `data/` directory.
 | `test_hcpes_recording.py` | Raw and qualified streams stay ordered and durable; plain-text summary, concise timeline CSV and point-section YAML stay readable (stage current in mA; steering/collimating settings in A); point tables retain gate/telemetry metadata including aperture lifetime seconds; linked polarity campaigns preserve both zero-bias rows |
 | `test_hcpes_api.py` | Server-owned plans are revisioned and previewed without hardware; only a saved reviewed revision launches; completed opposite-polarity runs automatically derive a signed linked campaign |
 | `test_hcpes_analysis.py` | Read-only analysis discovers completed/partial sessions and linked campaigns, types point telemetry with provenance, preserves signed zero ordering, reconstructs condition-completion order, exposes filtered raw intervals, and flags incompatible sources |
-| `test_data_routes.py` | HTTP file listing, containment and merging retain their contracts; analysis work does not block concurrent requests |
+| `test_data_routes.py` | HTTP file listing, containment, refit and sidecar-only merging retain their contracts; analysis work does not block concurrent requests |
 | `test_error_log_clear.py` | Clearing the shared Error Log removes old entries across browsers and restarts while retaining event history and showing new errors |
 | `test_telemetry.py` | Frames are stable snapshots; slow clients receive only the newest four frames |
 | `test_static_assets.py` | Served HTML, CSS, page modules and transitive module imports are reachable without a build |

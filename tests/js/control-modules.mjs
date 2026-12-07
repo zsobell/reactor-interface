@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createControlTransport} from '../../reactor/server/static/control-transport.js';
 import {createRunForms} from '../../reactor/server/static/control-run-forms.js';
 import {createDevicePanels} from '../../reactor/server/static/control-device-panels.js';
+
+const controlPage = readFileSync(new URL('../../reactor/server/static/index.html', import.meta.url), 'utf8');
+const resetButton = controlPage.match(/<button[^>]*id="liveEditRefresh"[\s\S]*?<\/button>/)?.[0];
+const retryButton = controlPage.match(/<button[^>]*id="liveEditReapply"[\s\S]*?<\/button>/)?.[0];
+assert.match(resetButton || '', /title="[^"]*Discards edits that have not been applied/);
+assert.match(resetButton || '', />Reset form to run<\/button>/);
+assert.match(retryButton || '', /title="[^"]*retry your pending edits/);
+assert.match(retryButton || '', />Retry my changes<\/button>/);
 
 function fakeElement(value = '') {
   return {

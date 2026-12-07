@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {navigateSensorRange, reduceSensorPoints, sensorTimeRange}
+import {navigateSensorRange, reduceSensorPoints, sensorTimeRange, trimSensorPoints}
   from '../../reactor/server/static/sensor-plot-data.js';
 
 const now=20000, earliest=1000;
@@ -38,6 +38,10 @@ assert.ok(reduced.some(point => point[0] === 2200 && point[1] === null),
 assert.deepEqual(reduced.at(-1),[2999,10], 'newest reading is visible');
 assert.deepEqual(reduceSensorPoints(points,90,102,200),points.slice(90,103),
   'a short zoom window retains every point for hover');
+const retained=[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]];
+trimSensorPoints(retained,5,3);
+assert.deepEqual(retained,[[3,4],[4,5],[5,6]],
+  'long-running popups release oldest readings while retaining recent full detail');
 
 const page = await readFile(new URL('../../reactor/server/static/sensor-plot.html',import.meta.url),'utf8');
 const control = await readFile(new URL('../../reactor/server/static/control.js',import.meta.url),'utf8');
@@ -96,17 +100,28 @@ const windowListeners={};
 globalThis.window={devicePixelRatio:1,
   addEventListener:(name,fn)=>{windowListeners[name]=fn;}};
 globalThis.location={search:'?key=aux.bakeout2',protocol:'http:',host:'localhost:8000'};
-globalThis.WebSocket=class {close(){}};
+let socket;
+globalThis.WebSocket=class {constructor(){socket=this;} close(){}};
 const liveNow=Date.now()/1000;
+let clockNow=liveNow;
+Date.now=()=>clockNow*1000;
 const requests=[];
 globalThis.fetch=async url=>{
   requests.push(url);
   return {ok:true,json:async()=>({key:'aux.bakeout2',label:'Bakeout temp 2',
     unit:'C',pressure:false,availableFrom:liveNow-7200,
-    samples:[[liveNow-600,20],[liveNow-300,23],[liveNow,25]]})};
+    samples:[[liveNow-600,20],[liveNow-300,23],[liveNow-10,25]]})};
 };
 await import('../../reactor/server/static/sensor-plot.js');
 await new Promise(resolve=>setImmediate(resolve));
+const emitReading=(time,value)=>socket.onmessage({data:JSON.stringify({
+  t:time,readings:{'aux.bakeout2':{t:time,ok:true}},
+  snapshot:{'aux.bakeout2':value}
+})});
+for(let i=1;i<=45;i++) emitReading(liveNow-10+i*0.2,25+i);
+const livePointCount=Number.parseInt(elements.get('pointCount').textContent,10);
+assert.equal(livePointCount,48,
+  'every 5 Hz live reading remains available at full resolution');
 const xMin=elements.get('xMin'), xMax=elements.get('xMax');
 xMin.value='2026-10-09T16:15:00';
 xMin.listeners.input();
@@ -118,6 +133,11 @@ assert.match(requests.at(-1),/&start=.*&end=/,
 assert.equal(xMax.value,'', 'manual start leaves the end open for live follow');
 buttons[0].listeners.click();
 assert.equal(xMin.value,'', 'choosing a preset clears the manual start');
+await new Promise(resolve=>setTimeout(resolve,210));
+clockNow=liveNow+6;
+for(let i=1;i<=5;i++) emitReading(liveNow+i,34+i);
+assert.equal(Number.parseInt(elements.get('pointCount').textContent,10),51,
+  'a preset reload preserves the full live tail and subsequent readings');
 canvas.listeners.mouseenter();
 canvas.listeners.mousedown({button:0,clientX:180,preventDefault:noop});
 canvas.listeners.mousemove({currentTarget:canvas,clientX:440});

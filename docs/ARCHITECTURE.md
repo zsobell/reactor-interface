@@ -74,7 +74,9 @@ flowchart TD
   fill regulation, valve identification and manual writes to owned controls.
 - `telemetry.py` builds independent snapshots and manages bounded subscriber
   queues. A later reading cannot mutate an already published frame. Each slow
-  viewer retains at most four frames; older frames are dropped.
+  viewer retains at most four frames; older frames are dropped. Non-finite
+  instrument values become JSON `null` in the published copy, while the source
+  readings remain untouched.
 - `sensor_archive.py` saves one low-resolution pressure/temperature snapshot
   every five seconds in `data/sensor_history.sqlite3` through the recording
   worker. Manual Hardware popup ranges query that archive without a time-based
@@ -82,7 +84,9 @@ flowchart TD
   Archive queries reduce long ranges into bounded time buckets, retaining
   endpoints, extrema and gaps. The Run charts keep their separate one-hour
   memory buffer. If archive initialization fails, live monitoring continues
-  and the error is reported.
+  and the error is reported. An open popup keeps every new five-hertz reading
+  for precise hover/zoom, merging the live tail after history reloads. It
+  trims its oldest points only after 36,000, retaining the newest 30,000.
 - Live recording callers use explicit lifecycle/sample/capture methods and
   read metadata from RecordingService snapshots. Generic dispatch remains a
   compatibility seam for isolated tests.
@@ -122,6 +126,12 @@ flowchart TD
   newly logged error stays newer than a Clear errors marker after restart. The
   browser recognizes the replacement by a fresh per-process identity before
   reloading the same tab.
+- `event_history.py` appends every Supervisor event immediately to the unbounded
+  local `config/event_history.jsonl` archive, including pre-start and the gap
+  before a run's recording opens. On restart, Supervisor restores only the
+  preceding 72 hours into the Event Log; the archive is not trimmed. The
+  lifecycle journal is merged for events written by a replacement process
+  before Supervisor exists. Event and Error panels show local dates and times.
 
 ## Polling and experiment timing
 
@@ -148,6 +158,15 @@ full, further samples are rejected and a recording error is latched in status
 and history; control continues. The header promotes it only while the owning
 recording stream is active, then clears while the event/error logs retain it.
 Lifecycle operations are ordered behind accepted writes.
+Pre-start opens a dedicated `<run_name>_<timestamp>_prestart.jsonl` in
+`data/<run_name>/` before the first sequence action. It records dated events,
+current-loop samples (including pressure, ammeter and supply readings),
+commanded valves, channel freshness, and live ellipsometer points through the
+primed interval. Run handoff writes a `run_start` marker and closes the file;
+abort writes `aborted`. If the name is chosen only at run start, the pre-start
+file is moved from `data/unnamed-prestart/` into the run's folder. Shutdown
+closes any remaining file with an `interrupted` marker. These files are not
+pruned by the 72-hour event-view limit.
 Stopping a run performs hardware cleanup before waiting for its recording to
 close. Server shutdown gives recording close a five-second deadline and reports
 timeout or latched recording errors in its receipt. A released device port does

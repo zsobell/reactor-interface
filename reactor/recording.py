@@ -46,6 +46,9 @@ class RecordingService:
         self._status = logger.status()
         self._run_name = logger.run_name
         self._last_ell_recv = 0.0
+        self._last_ell_index: int | None = None
+        self._last_ell_time_s: float | None = None
+        self._ell_waiting_for_new = False
         # Accessed and mutated only on the single recording worker.  The
         # snapshot is copied for event-loop status reads.
         self._hcpes_writer: HcpesSessionWriter | None = None
@@ -177,6 +180,22 @@ class RecordingService:
     def submit_event(self, entry: dict[str, Any]) -> bool:
         return self._submit(self.logger.write_event, entry)
 
+    async def start_prestart_capture(self, run_name: str, recipe_name: str,
+                                     started_at: float) -> Path:
+        return await self.run(self.logger.start_prestart_capture,
+                              run_name, recipe_name, started_at)
+
+    def submit_prestart_sample(self, sample: dict[str, Any],
+                               valves: dict[str, bool], state: dict[str, Any],
+                               stale: set[str] | None = None) -> bool:
+        return self._submit(self.logger.write_prestart_sample,
+                            sample, valves, state, stale)
+
+    async def finish_prestart_capture(self, reason: str, finished_at: float,
+                                      run_name: str = "") -> Path | None:
+        return await self.run(self.logger.finish_prestart_capture,
+                              reason, finished_at, run_name)
+
     def submit_sensor_sample(self, archive: SensorArchive,
                              row: dict[str, Any]) -> bool:
         return self._submit(archive.append, row)
@@ -292,17 +311,43 @@ class RecordingService:
         """Compatibility alias for ``capture_ellipsometer_point``."""
         return self.capture_ellipsometer_point(point, idle_gap_s)
 
+    async def reset_ellipsometer_collection(self) -> None:
+        """Close the sidecar after queued points and await a new acquisition."""
+        await self.run(self._reset_ellipsometer_collection)
+
+    def _reset_ellipsometer_collection(self) -> None:
+        self.logger.stop_ellipsometer_capture()
+        self._ell_waiting_for_new = True
+
     def _capture(self, point, gap):
+        new_dataset = (point.index <= 1
+                       or (self._last_ell_index is not None
+                           and point.index < self._last_ell_index)
+                       or (self._last_ell_time_s is not None
+                           and point.time_s < self._last_ell_time_s)
+                       or (self._last_ell_recv > 0
+                           and point.t_recv - self._last_ell_recv > gap))
+        if self._ell_waiting_for_new:
+            self._last_ell_recv = point.t_recv
+            self._last_ell_index = point.index
+            self._last_ell_time_s = point.time_s
+            if not new_dataset:
+                return
+            self._ell_waiting_for_new = False
         if (not self.logger.ellipsometer_active or point.index <= 1
                 or point.t_recv - self._last_ell_recv > gap):
             path = self.logger.start_ellipsometer_capture(point.t_recv)
             if self._on_capture is not None:
                 self._loop.call_soon_threadsafe(self._on_capture, path.name)
         self.logger.write_ellipsometer_point(point)
+        self.logger.write_prestart_ellipsometer_point(point)
         self._last_ell_recv = point.t_recv
+        self._last_ell_index = point.index
+        self._last_ell_time_s = point.time_s
 
     def status(self):
         status = copy.deepcopy(self._status)
+        status["ellipsometer"]["waiting_for_new"] = self._ell_waiting_for_new
         status["pending_samples"] = self._pending
         status["hcpes"] = copy.deepcopy(self._hcpes_status)
         if self._queue_error:

@@ -136,6 +136,9 @@ class RunCoordinator:
             consume_primed()
         self.phase = RunPhase.EXECUTING
         self.host.report_event('recipe', f"started '{recipe.name}' ({recipe.cycles} cycles)")
+        finish_prestart = getattr(self.host, "finish_prestart_recording", None)
+        if finish_prestart is not None:
+            await finish_prestart("run_start", self.recording.run_name)
 
     async def abort(self) -> None:
         self._cancelled = True

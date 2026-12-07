@@ -56,6 +56,21 @@ async def main():
         c.check("saved and downloaded CSV agree", saved.read_bytes() == data["csv"].encode())
         status, _ = await request(app, url, method="POST")
         c.check("empty upload still rejected", status == 400)
+        side.write_text(
+            "point_index,fs_time_s,reactor_epoch,reactor_iso,thickness_live,"
+            "thickness_unit,fit_diff\n"
+            "1,0,1000,,11.2,nm,0.03\n"
+            "2,1,1001,,11.5,nm,0.02\n"
+            "3,2,1002,,11.9,nm,0.01\n",
+            encoding="utf-8")
+        status, data = await request(app, url + "&use_sidecar=true", method="POST")
+        c.check("sidecar-only merge needs no refit body",
+                status == 200 and data["n_points"] == 3
+                and "thickness_live" in data["csv"]
+                and "11.5" in data["csv"])
+        c.check("sidecar-only output is saved beside the source",
+                (root / data["saved_as"]).parent == folder
+                and (root / data["saved_as"]).exists())
 
         c.section("delete selected run data")
         run = folder / "Test_260101_120000_run.csv"

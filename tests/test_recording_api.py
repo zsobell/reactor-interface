@@ -84,7 +84,27 @@ async def main() -> int:
         c.check("capture accepted", capture_accepted)
         c.check("capture point was copied", ell_rows[0]["thickness_live"] == "3.5")
 
-    c.section("4. production callers use the named boundary")
+        c.section("4. reset closes the sidecar and waits for a new data set")
+        await recording.reset_ellipsometer_collection()
+        c.check("reset closes current sidecar and exposes wait state",
+                not recording.status()["ellipsometer"]["active"]
+                and recording.status()["ellipsometer"]["waiting_for_new"])
+        point.index, point.time_s, point.t_recv = 2, 1.2, point.t_recv + 1
+        recording.capture_ellipsometer_point(point, 5.0)
+        await recording.drain()
+        c.check("same data set does not reopen sidecar",
+                not recording.status()["ellipsometer"]["active"]
+                and len(list(csv.DictReader(ell_path.open(encoding="utf-8")))) == 1)
+        point.index, point.time_s, point.t_recv = 1, 0.2, point.t_recv + 1
+        recording.capture_ellipsometer_point(point, 5.0)
+        await recording.drain()
+        next_path = Path(recording.status()["ellipsometer"]["path"])
+        c.check("next data set opens a separate sidecar",
+                next_path != ell_path
+                and not recording.status()["ellipsometer"]["waiting_for_new"]
+                and len(list(csv.DictReader(next_path.open(encoding="utf-8")))) == 1)
+
+    c.section("5. production callers use the named boundary")
     production = "\n".join(
         Path(path).read_text(encoding="utf-8")
         for path in ("reactor/supervisor.py", "reactor/server/app.py",

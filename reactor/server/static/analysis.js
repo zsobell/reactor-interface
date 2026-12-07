@@ -148,7 +148,7 @@ function pretty(col){
 }
 
 /** Columns worth defaulting a fresh plot to, best first. */
-const SEED_Y = ["Thick(A).1", "Thick(nm).1", "pressure", "inst_ammeter",
+const SEED_Y = ["Thick(A).1", "Thick(nm).1", "thickness_live", "pressure", "inst_ammeter",
                 "gauge_prec1_dose", "stage_temp", "aux_bubbler"];
 function seedY(used){
   if(!DATA) return "";
@@ -686,6 +686,7 @@ function updateDeleteRun(){
 }
 
 async function rescan(){
+  resetSidecarMode();
   try{
     const j = await (await fetch("/api/data/files")).json();
     FILES = j.files;
@@ -795,7 +796,13 @@ wireDrop($("drop"), files => readLocal(files[0]));
    into the plots instead of being downloaded and dragged back in. A copy is
    still saved server-side into the data folder, which is what makes it show up
    in the source list and become the file this page auto-opens next visit. */
+function resetSidecarMode(){
+  $("ellUseSidecar").checked = false;
+  $("ellFile").disabled = false;
+}
+window.addEventListener("pageshow", resetSidecarMode);
 async function loadEllSidecars(){
+  resetSidecarMode();
   try{
     const j = await (await fetch("/api/ellipsometer/sidecars")).json();
     const side = $("ellSidecar"), rlog = $("ellReactorLog");
@@ -808,17 +815,24 @@ async function loadEllSidecars(){
   }catch(_){ /* keep whatever is there */ }
 }
 $("ellRefresh").onclick = () => { loadEllSidecars(); rescan(); };
+$("ellUseSidecar").onchange = () => {
+  $("ellFile").disabled = $("ellUseSidecar").checked;
+};
 $("ellMerge").onclick = async () => {
+  const useSidecar = $("ellUseSidecar").checked;
   const f = $("ellFile").files && $("ellFile").files[0];
-  if(!f){ toast("Choose the refit file you downloaded from the FS-1 first."); return; }
+  if(!useSidecar && !f){ toast("Choose the refit file you downloaded from the FS-1 first."); return; }
   const sidecar = $("ellSidecar").value;
   if(!sidecar){ toast("No sidecar to align to — capture a run first, then ↻."); return; }
   const qs = new URLSearchParams({
-    sidecar, reactor_run: $("ellReactorLog").value || "", filename: f.name });
+    sidecar, reactor_run: $("ellReactorLog").value || "",
+    filename: useSidecar ? "sidecar" : f.name,
+    use_sidecar: String(useSidecar) });
   let r;
   try{
     r = await fetch("/api/ellipsometer/merge?" + qs.toString(),
-      { method:"POST", headers:{"Content-Type":"text/plain"}, body: await f.text() });
+      { method:"POST", headers:{"Content-Type":"text/plain"},
+        body: useSidecar ? "" : await f.text() });
   }catch(_){ toast("Merge request failed."); return; }
   if(!r.ok){
     let msg = r.statusText; try{ msg = (await r.json()).detail || msg; }catch(_){}

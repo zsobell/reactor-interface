@@ -122,12 +122,18 @@
         <button id="ellMerge" class="primary">Merge &amp; plot</button>
         <button id="ellRefresh" title="Rescan the data folder">↻</button>
       </div>
+      <label class="row" style="gap:6px;cursor:pointer">
+        <input type="checkbox" id="ellUseSidecar">
+        use sidecar as final ellipsometry data, do not load refit
+      </label>
       <div class="hint">
         Drop in the refit file you downloaded from the FS-1, pick this run's
         sidecar and reactor run: you get every reactor channel and every FS-1
         measurement on one cycle-number axis, with reignite-paused samples
         dropped. The result is saved into the data folder <em>and</em> loaded
         into the plots below immediately — no save-then-drag step.<br>
+        With the checkbox selected, the recorded sidecar measurements are used
+        directly and no refit file is needed.<br>
         It is a <strong>union of instants, not a resampling</strong>: each
         source keeps its own rows at its own times and is blank in the other's
         columns, so every number in the file is one that was really measured —
