@@ -65,6 +65,22 @@ async def main() -> int:
     c.check("gauge_hz 10.0", cfg.site.gauge_hz == 10.0, str(cfg.site.gauge_hz))
     c.check("mfc_hz 6.0", cfg.site.mfc_hz == 6.0, str(cfg.site.mfc_hz))
     c.check("the docs quote the MFC rate", re.search(r"mfc_hz`? 6", ALL) is not None)
+    fast_device = next(g for g in cfg.gauges if g.id == "prec1_dose").channel.split("/")[0]
+    fast_channels = {g.channel for g in cfg.gauges
+                     if g.channel.startswith(f"{fast_device}/")}
+    if cfg.pressure.channel.startswith(f"{fast_device}/"):
+        fast_channels.add(cfg.pressure.channel)
+    architecture = docs[Path("docs/ARCHITECTURE.md")]
+    c.check("fast gauge docs name every configured voltage input",
+            len(fast_channels) == 4
+            and all(channel.rsplit("/", 1)[-1] in architecture
+                    for channel in fast_channels)
+            and "entire NI 9201 voltage module" in architecture,
+            ", ".join(sorted(fast_channels)))
+    c.check("fast gauge docs distinguish acquisition from display and rows",
+            "browser page" in architecture and "5 Hz" in architecture
+            and "manual recording ticks remain 2 Hz" in architecture
+            and re.search(r"does\s+not add rows or columns", architecture) is not None)
 
     c.section("2. hardware addresses in prose match config/reactor.yaml")
     for m in cfg.mfcs:

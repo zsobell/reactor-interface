@@ -260,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  site        : {cfg.site.name}")
     # Independent timers; gauge acquisition does not alter recording cadence.
     print(f"  loop rate   : {cfg.site.loop_hz} Hz slow DAQ / "
-          f"{cfg.site.gauge_hz} Hz dose gauge / "
+          f"{cfg.site.gauge_hz} Hz voltage pressure inputs / "
           f"{cfg.site.current_hz} Hz current+rows / {cfg.site.mfc_hz} Hz MFC")
     print(f"  pressure    : {cfg.pressure.channel}  curve={curve}")
     print(f"  stage TC    : {cfg.stage_temp.channel or '(disabled)'}"

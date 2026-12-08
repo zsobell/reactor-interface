@@ -103,8 +103,10 @@ The control page is [index.html](reactor/server/static/index.html), with
 live-chart, pre-start, HCPES and aperture-card ES modules. It uses vanilla
 JavaScript with no build step or external libraries. It talks to the
 server over a WebSocket. Thermocouples and supplies use `site.loop_hz` (2 Hz
-default), the precursor Baratron voltage module uses `site.gauge_hz` (10 Hz),
-sample current and telemetry publish use `site.current_hz` (5 Hz),
+default). All four configured pressure inputs on the NI 9201 voltage module
+(`cDAQ2Mod1/ai0` through `ai3`: Ar, precursor 1, precursor 2, and chamber)
+use `site.gauge_hz` (10 Hz). Sample current, periodic WebSocket telemetry,
+browser updates, and run-CSV rows use `site.current_hz` (5 Hz),
 and the MFCs have their own `site.mfc_hz` loop (6 Hz), so a slow network read
 cannot stall the plasma diagnostic.
 

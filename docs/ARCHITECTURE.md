@@ -136,13 +136,24 @@ flowchart TD
 ## Polling and experiment timing
 
 Four asyncio tasks poll at separate rates: thermocouples/supplies at `loop_hz` 2 Hz,
-the voltage module carrying the precursor dose Baratron at `gauge_hz` 10 Hz,
+the entire NI 9201 voltage module (`cDAQ2Mod1`) at `gauge_hz` 10 Hz,
 current/telemetry and run rows at `current_hz` 5 Hz, and MFCs at `mfc_hz` 6 Hz by default.
+The 10 Hz module read includes every configured channel: `ai0` Ar Baratron,
+`ai1` precursor 1 dose Baratron, `ai2` precursor 2 dose Baratron, and `ai3`
+chamber cold-cathode pressure. Selecting the precursor 1 channel for the fast
+path selects its **device**, so all four pressure readings and their freshness
+timestamps advance at the faster poll rate.
 Blocking instrument calls use worker threads and device locks. MFC reads cannot
 hold up the current loop. Recipes and pre-start execute on the event loop.
 The fill controller waits for a newly acquired pressure value after each pulse's
 operator-set settle interval before it can pulse again. The fast gauge poll does
-not submit recording rows; manual and run recording retain their existing rates.
+not publish a WebSocket frame or submit a recording row. The whole browser page
+still receives and renders periodic frames at 5 Hz; pressure values can change
+on more of those frames because they are measured at 10 Hz. Run CSV rows remain 5 Hz and
+manual recording ticks remain 2 Hz. Faster pressure sampling means run pressure
+cells are usually fresh on each row instead of blank between 2 Hz reads; it does
+not add rows or columns or change the recording clock. The compact sensor archive
+keeps its 5-second sampling interval.
 
 `Clock.elapsed` is monotonic and drives exposure credit, holds, deadlines,
 cycle progress and ETA. `Clock.wall` supplies epoch timestamps for events,

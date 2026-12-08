@@ -235,6 +235,8 @@ class Supervisor:
         self._mfc_flow_flagged: set[str] = set()
 
         self._plan = DaqPlan()
+        # DAQ reads are device-wide. Selecting the precursor-1 channel moves
+        # every configured NI 9201 pressure input to the fast gauge loop.
         self._fast_ai_devices = {
             g.channel.split("/")[0] for g in cfg.gauges if g.id == "prec1_dose"
         }
@@ -772,8 +774,8 @@ class Supervisor:
 
     async def _cycle(self) -> None:
         """Slow loop: thermocouples and power supplies at site.loop_hz.
-        The NI 9211 modules cannot be read much faster. The voltage module
-        carrying the dose Baratron has its own faster loop. This loop retains
+        The NI 9211 modules cannot be read much faster. The entire NI 9201
+        pressure module has its own faster loop. This loop retains
         the manual data log cadence. MFCs and the
         sample-current instrument are independent Modbus/VISA devices with no such
         limit, so they are polled on the separate current and MFC loops below.

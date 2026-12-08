@@ -184,8 +184,8 @@ tasks:
 | Task | Rate | What it does |
 | --- | --- | --- |
 | `_control_loop` | `site.loop_hz` 2 Hz | Thermocouple analog inputs + the four Keithleys + the Glassman; manual recording tick |
-| `_gauge_loop` | `site.gauge_hz` 10 Hz | Voltage module with the precursor dose Baratron; no recording tick |
-| `_current_loop` | `site.current_hz` 5 Hz | DMM6500 sample current, telemetry publish, run-CSV row |
+| `_gauge_loop` | `site.gauge_hz` 10 Hz | All configured NI 9201 voltage inputs: Ar, precursor 1, precursor 2, and chamber pressure; no recording or WebSocket tick |
+| `_current_loop` | `site.current_hz` 5 Hz | DMM6500 sample current, periodic WebSocket publish/browser update, run-CSV row |
 | `_mfc_loop` | `site.mfc_hz` 6 Hz | the three MKS G50s — fast Modbus plus periodic HTTP metadata/fallback, isolated from the telemetry tick |
 | `recipe` | event-driven | the run itself |
 
@@ -651,14 +651,16 @@ wheel-zoom — it would hijack page scroll.
 
   **A cell is filled only on the rows where that channel was actually
   read.** The four poll loops run at different rates — thermocouples and supplies
-  at `site.loop_hz` (~2 Hz), the Baratron voltage module at `site.gauge_hz`
+  at `site.loop_hz` (~2 Hz), all four NI 9201 pressure inputs at `site.gauge_hz`
   (~10 Hz), instruments at `site.current_hz` (~5 Hz, the row cadence), and MFCs
-  at `site.mfc_hz` (~6 Hz). Rows carry a fresh ammeter and usually a fresh
-  voltage-module reading; slower channels may be blank. That
+  at `site.mfc_hz` (~6 Hz). Rows carry a fresh ammeter and usually fresh Ar,
+  precursor 1, precursor 2, and chamber pressure readings; slower channels may
+  be blank. The 10 Hz pressure poll does not create extra rows or columns. It
+  makes these pressure cells fresh on more of the existing 5 Hz rows. That
   is deliberate: repeating the last value would claim measurements that never
   happened. Blank means *not sampled here*, not zero. Commanded state
-  (`dosing`, `beam_on`) is never blanked. The live UI is unaffected — it keeps
-  showing the last known value.
+  (`dosing`, `beam_on`) is never blanked. CSV blanking does not make the live UI
+  blink: each 5 Hz WebSocket frame shows the latest known value.
 
   The **Glassman HV supply** contributes `hv_<id>_voltage` (V),
   `hv_<id>_current` (mA) and `hv_<id>_arcs` (count) — `hv_hv_*` with the

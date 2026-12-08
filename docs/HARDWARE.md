@@ -85,7 +85,9 @@ programs able to drive a valve line.
 Roughly 14 samples/second **total per NI 9211**, shared across that module's
 four channels. The current map reads four thermocouples on Mod4 and two on
 Mod2 at 2 Hz, below each module's aggregate limit. The separate NI 9201 voltage
-module carrying the Baratrons polls at 10 Hz; the DMM uses its own 5 Hz path.
+module (`cDAQ2Mod1`) polls all four configured pressure channels at 10 Hz:
+`ai0` Ar Baratron, `ai1` precursor 1 dose Baratron, `ai2` precursor 2 dose
+Baratron, and `ai3` chamber cold-cathode pressure. The DMM uses its own 5 Hz path.
 
 If the control loop starts falling behind, drop `site.loop_hz` to `1.0` — which is
 approximately what the LabVIEW version ran at anyway.
