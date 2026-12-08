@@ -17,15 +17,21 @@ function $(id) {
 }
 const trend = [{t: 100, pressure: 1e-6, current: 1e-3, stage_temp: 20, bubbler_temp: 30,
                 mfc_ar: 4}, {t: 101, pressure: null, current: 2e-3, mfc_ar: 5}];
-const charts = createLiveCharts({$, trend, num: String, clock: String, sci: String,
+const ellPoints = [{t: 100, index: 1, thickness_nm: 12.5, fit_diff: 0.01,
+                    new_acquisition: true}];
+const charts = createLiveCharts({$, trend, ellPoints, num: String, clock: String, sci: String,
   fmtCurrent: v => ({text: String(v), unit: 'A'}), currentUnit: () => ({mul: 1, unit: 'A'}),
   esc: String, setHtml: (el, html) => el.innerHTML = html});
 charts.update({marks: [{t: 100, id: 'plasma', state: false, reason: 'reignite'}],
   run_valves: {plasma: 'plasma'}, mfcs: [{id: 'ar', label: 'Argon'}]});
 charts.drawAllCharts();
 assert.deepEqual(charts.smoothing(), {on: false, n: 3}, "page can read chart smoothing settings");
-assert.ok(painted > 0, 'all three charts draw with the extracted dependencies');
+assert.ok(painted > 0, 'all charts draw with the extracted dependencies');
 assert.match($('mfcLegend').innerHTML, /Argon/, 'telemetry updates chart labels');
+assert.match($('ellRunLegend').innerHTML, /FS-1 live fit/,
+  'Run ellipsometer chart draws its live-fit series');
+assert.match($('ellHwLegend').innerHTML, /FS-1 live fit/,
+  'Hardware ellipsometer chart draws the same series');
 const canvas = $('chart');
 canvas.events.mouseenter();
 canvas.events.mousedown({clientX: 100, preventDefault() {}});
