@@ -104,6 +104,9 @@ class Site(BaseModel):
     #: plasma diagnostic and the electron-beam reignite logic run at a finer time
     #: step than the slow thermocouples allow. Telemetry publishes at this rate.
     current_hz: float = Field(default=5.0, gt=0, le=50)
+    #: Voltage module carrying the precursor dose Baratron; independent of
+    #: thermocouple acquisition and the run-row recording clock.
+    gauge_hz: float = Field(default=10.0, gt=0, le=50)
     #: MFCs are polled on their OWN loop rather than inside the current loop, so
     #: that a device which stops answering can never stall the plasma-diagnostic
     #: tick or the run log. (Originally they WERE gathered in the current loop,

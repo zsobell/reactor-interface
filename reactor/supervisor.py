@@ -235,7 +235,11 @@ class Supervisor:
         self._mfc_flow_flagged: set[str] = set()
 
         self._plan = DaqPlan()
+        self._fast_ai_devices = {
+            g.channel.split("/")[0] for g in cfg.gauges if g.id == "prec1_dose"
+        }
         self._loop_task: asyncio.Task | None = None
+        self._gauge_task: asyncio.Task | None = None
         self._current_task: asyncio.Task | None = None
         self._mfc_task: asyncio.Task | None = None
         self._reconnect_task: asyncio.Task | None = None
@@ -437,6 +441,9 @@ class Supervisor:
         self._running = True
         if background_tasks:
             self._loop_task = asyncio.create_task(self._control_loop(), name="control-loop")
+            if self._fast_ai_devices:
+                self._gauge_task = asyncio.create_task(
+                    self._gauge_loop(), name="gauge-loop")
             self._current_task = asyncio.create_task(
                 self._current_loop(), name="current-loop")
             self._mfc_task = asyncio.create_task(self._mfc_loop(), name="mfc-loop")
@@ -540,6 +547,7 @@ class Supervisor:
         # used rather than awaiting the task, because awaiting a cancelled task
         # re-raises CancelledError and would abort the rest of this teardown.
         for name, task in (("control loop", self._loop_task),
+                           ("gauge loop", self._gauge_task),
                            ("current loop", self._current_task),
                            ("MFC loop", self._mfc_task),
                            ("reconnect loop", self._reconnect_task)):
@@ -680,6 +688,29 @@ class Supervisor:
                 delay = 0
             await asyncio.sleep(max(0.0, delay))
 
+    async def _gauge_loop(self) -> None:
+        period = 1.0 / self.cfg.site.gauge_hz
+        loop = asyncio.get_running_loop()
+        next_at = loop.time()
+        while self._running:
+            next_at += period
+            try:
+                await self._gauge_cycle()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.exception("gauge cycle failed")
+                self._event("error", f"gauge cycle: {type(exc).__name__}: {exc}")
+            delay = next_at - loop.time()
+            if delay < -period:
+                next_at = loop.time()
+                delay = 0
+            await asyncio.sleep(max(0.0, delay))
+
+    async def _gauge_cycle(self) -> None:
+        if self.daq is not None and self._fast_ai_devices:
+            self._absorb_ai(await self.daq.read_ai(self._fast_ai_devices))
+
     async def _reconnect_loop(self) -> None:
         """Retry any instrument that has dropped (e.g. the DMM was switched off).
 
@@ -740,9 +771,10 @@ class Supervisor:
         st["error"] = error
 
     async def _cycle(self) -> None:
-        """Slow loop: DAQ analog inputs and the power supplies, at site.loop_hz
-        (the NI 9211 thermocouples cannot be read much faster). Updates the
-        shared snapshot in place and writes the data log. MFCs and the
+        """Slow loop: thermocouples and power supplies at site.loop_hz.
+        The NI 9211 modules cannot be read much faster. The voltage module
+        carrying the dose Baratron has its own faster loop. This loop retains
+        the manual data log cadence. MFCs and the
         sample-current instrument are independent Modbus/VISA devices with no such
         limit, so they are polled on the separate current and MFC loops below.
 
@@ -750,15 +782,14 @@ class Supervisor:
         own: site.loop_hz (2 Hz) is the slowest cadence in the program, and one
         Glassman query round-trips in ~13 ms - under 3% of the 500 ms budget -
         so it costs the thermocouples nothing. Their columns therefore appear on
-        roughly every other run-export row, exactly as pressure and the
-        thermocouples already do (see write_run_sample's `blank`). If they are
-        ever wanted on every row, move this block into _current_cycle; do not
-        add a fourth timer."""
+        roughly every other run-export row, as the thermocouples do (see
+        write_run_sample's `blank`)."""
         cfg = self.cfg
         readings: list[Reading] = []
 
         if self.daq is not None:
-            readings.extend(await self.daq.read_ai())
+            slow_devices = {s.device for s in self._plan.ai} - self._fast_ai_devices
+            readings.extend(await self.daq.read_ai(slow_devices))
 
         if self.supplies:
             for res in await asyncio.gather(
@@ -772,6 +803,14 @@ class Supervisor:
                     self._event("error",
                                 f"power supply read: {type(res).__name__}: {res}")
 
+        self._absorb_ai(readings)
+        self.recording.submit_manual_sample(
+            self.snapshot, self.recipes.progress, sampled_at=self.clock.wall()
+        )
+        self._observe_aperture_lifetime()
+
+    def _absorb_ai(self, readings: list[Reading]) -> None:
+        cfg = self.cfg
         snap: dict[str, Any] = {}
         for r in readings:
             self.readings[r.key] = r
@@ -803,10 +842,6 @@ class Supervisor:
         self._read_seq += 1
         for k in snap:
             self.snapshot_seq[k] = self._read_seq
-        self.recording.submit_manual_sample(
-            self.snapshot, self.recipes.progress, sampled_at=self.clock.wall()
-        )
-        self._observe_aperture_lifetime()
 
     async def _current_loop(self) -> None:
         """Fast loop: poll the bench instruments (the DMM6500 sample-current) at
@@ -960,7 +995,8 @@ class Supervisor:
         }
         # Channels NOT measured since the previous row: written blank rather
         # than repeating a stale reading, since each loop runs at its own rate
-        # (DAQ ~2 Hz, instruments ~5 Hz, MFCs ~6 Hz) and a row should carry only
+        # (thermocouples ~2 Hz, voltage gauges ~10 Hz, instruments ~5 Hz,
+        # MFCs ~6 Hz) and a row should carry only
         # what was really sampled at that instant. The commanded valve flags are
         # never in here - they are state, not a measurement.
         stale = {col for col, key in src.items()

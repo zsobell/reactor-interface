@@ -635,7 +635,8 @@ class DataLogger:
 
         `blank` is the set of columns NOT measured since the previous row; they
         are written as empty cells. The channels run on independent loops at
-        different rates (DAQ ~2 Hz, instruments ~5 Hz, MFCs ~6 Hz), so without
+        different rates (thermocouples ~2 Hz, voltage gauges ~10 Hz,
+        instruments ~5 Hz, MFCs ~6 Hz), so without
         this a row would repeat whichever reading happened to be sitting in the
         snapshot and the file would claim measurements that never happened. The
         caller decides membership, so commanded state (the valve flags) is simply

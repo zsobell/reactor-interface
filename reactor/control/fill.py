@@ -6,6 +6,7 @@ from typing import Any, Mapping, Protocol
 
 class FillHost(Protocol):
     snapshot: Mapping[str, Any]
+    snapshot_seq: Mapping[str, int]
     def has_valve(self, valve_id: str) -> bool: ...
     async def drive_fill_valve(self, valve_id: str, state: bool) -> None: ...
     def report_event(self, kind: str, message: str) -> None: ...
@@ -70,7 +71,19 @@ class FillController:
             except asyncio.TimeoutError:
                 return False
 
+        async def wait_for_sample(after_seq: int) -> bool:
+            # A pulse decision must use a measurement acquired after the
+            # preceding settle, even if the snapshot still contains a value.
+            while not self.stop_event.is_set():
+                if self.host.snapshot_seq.get(gauge, 0) > after_seq:
+                    return True
+                if await nap(0.02):
+                    break
+            return False
+
         try:
+            if not await wait_for_sample(self.host.snapshot_seq.get(gauge, 0)):
+                return
             while not self.stop_event.is_set():
                 target = self.state["target_torr"]
                 on_s, off_s = self.state["pulse_on_s"], self.state["pulse_off_s"]
@@ -93,9 +106,13 @@ class FillController:
                         await self.host.drive_fill_valve(valve, True)
                         stop = await nap(on_s)
                         await self.host.drive_fill_valve(valve, False)
+                        self.state["duty"] = False
                         if stop:
                             break
                         if await nap(off_s):
+                            break
+                        if not await wait_for_sample(
+                                self.host.snapshot_seq.get(gauge, 0)):
                             break
                         continue
                 self.state["duty"] = False

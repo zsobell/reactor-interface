@@ -156,6 +156,8 @@ grounds the beam on teardown, abort, or a crash — never left energized.
   background loop pulses the fill valve (`rpm_top`, right manifold top —
   confirmed) whenever the precursor-1 dose Baratron (`gauge.prec1_dose`, ai1
   — confirmed) reads below the setpoint, holding the full volume charged.
+  After a pulse closes, it waits the Advanced Controls **Fill settle after pulse**
+  interval and a new Baratron sample before deciding whether to pulse again.
   Flags gently if it drifts more than the tolerance off setpoint; never
   stops anything.
 - **Current monitoring during any beam-on period**: exposure/lit-time only
@@ -176,17 +178,18 @@ stops being true.
 
 Everything runs in a single Python process on one asyncio event loop.
 `Supervisor` is the only thing that touches hardware, so there is no lock
-contention and no second writer to race. On that loop there are four long-lived
+contention and no second writer to race. On that loop there are five long-lived
 tasks:
 
 | Task | Rate | What it does |
 | --- | --- | --- |
-| `_control_loop` | `site.loop_hz` 2 Hz | DAQ analog inputs (thermocouple-limited) + the four Keithleys + the Glassman |
+| `_control_loop` | `site.loop_hz` 2 Hz | Thermocouple analog inputs + the four Keithleys + the Glassman; manual recording tick |
+| `_gauge_loop` | `site.gauge_hz` 10 Hz | Voltage module with the precursor dose Baratron; no recording tick |
 | `_current_loop` | `site.current_hz` 5 Hz | DMM6500 sample current, telemetry publish, run-CSV row |
 | `_mfc_loop` | `site.mfc_hz` 6 Hz | the three MKS G50s — fast Modbus plus periodic HTTP metadata/fallback, isolated from the telemetry tick |
 | `recipe` | event-driven | the run itself |
 
-The three polling loops keep time with an **absolute deadline that accumulates**
+The four polling loops keep time with an **absolute deadline that accumulates**
 (`next_at += period`, then sleep whatever is left of it). A loop that runs late
 does not push the next tick out; it just gets a shorter sleep. Only if it falls
 more than a whole period behind does it resynchronise — the one case where
@@ -537,7 +540,7 @@ second start (409) and the UI disables it.
 | Min beam current (µA) | `min_current_ua` | 500 | UI takes µA, sends amps. **Advanced Controls** since 2026-08-25 |
 | Gas overlap (s) | `gas_overlap_s` | 0.5 | single handoff time shared by both gas transitions; with Simultaneous it is only the lead-in |
 | Gas order | `{mfc1,mfc2}_gas_order` | first / second | or `simultaneous` — both gases cover the whole window, % ignored. Needs two |
-| Fill pulse on/off (s) | `fill_pulse_on_s` / `fill_pulse_off_s` | 0.10 / 0.30 | fill valve pulse timing |
+| Fill pulse / settle (s) | `fill_pulse_on_s` / `fill_pulse_off_s` | 0.10 / 0.30 | open duration, then minimum wait before a new Baratron sample can authorize another pulse |
 | Fill flag tolerance (%) | `tolerance_frac` | 20% | UI takes %, sends fraction |
 | Reignite pulse/settle (s) | `reignite_pulse_s` / `reignite_settle_s` | 0.10 / 0.15 | ≈2.2 attempts/s incl. the 0.2 s poll |
 | Pre-start Ar flow (sccm) | `ar_sccm` | 4 | pre-start only |
@@ -647,10 +650,11 @@ wheel-zoom — it would hijack page scroll.
   so run files written before the change still merge correctly.
 
   **A cell is filled only on the rows where that channel was actually
-  read.** The three poll loops run at different rates — DAQ `site.loop_hz`
-  (~2 Hz, which also carries the HV supply), instruments `site.current_hz`
-  (~5 Hz, and the row cadence), MFCs `site.mfc_hz` (~6 Hz) — so most rows
-  carry a fresh ammeter reading and a blank pressure, flow or HV value. That
+  read.** The four poll loops run at different rates — thermocouples and supplies
+  at `site.loop_hz` (~2 Hz), the Baratron voltage module at `site.gauge_hz`
+  (~10 Hz), instruments at `site.current_hz` (~5 Hz, the row cadence), and MFCs
+  at `site.mfc_hz` (~6 Hz). Rows carry a fresh ammeter and usually a fresh
+  voltage-module reading; slower channels may be blank. That
   is deliberate: repeating the last value would claim measurements that never
   happened. Blank means *not sampled here*, not zero. Commanded state
   (`dosing`, `beam_on`) is never blanked. The live UI is unaffected — it keeps
@@ -767,7 +771,8 @@ being navigable. Details that matter:
 ### Hardware tab
 
 Valves (grouped by control box, each individually actuable, with rename)
-and the MFC tiles (live flow + settable flow + rename) up top; other
+and the MFC tiles (live flow, reported internal valve position %, settable
+flow, rename) up top; other
 pressure gauges, other inputs, instruments, and primary-sensor detail
 below. Any valve, MFC, or Baratron can be renamed from its ✎ button —
 persisted to `config/labels.json`, blank reverts to the `reactor.yaml`

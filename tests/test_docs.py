@@ -62,6 +62,7 @@ async def main() -> int:
     c.section("1. poll rates quoted in prose match the config defaults")
     c.check("loop_hz 2.0", cfg.site.loop_hz == 2.0, str(cfg.site.loop_hz))
     c.check("current_hz 5.0", cfg.site.current_hz == 5.0, str(cfg.site.current_hz))
+    c.check("gauge_hz 10.0", cfg.site.gauge_hz == 10.0, str(cfg.site.gauge_hz))
     c.check("mfc_hz 6.0", cfg.site.mfc_hz == 6.0, str(cfg.site.mfc_hz))
     c.check("the docs quote the MFC rate", re.search(r"mfc_hz`? 6", ALL) is not None)
 

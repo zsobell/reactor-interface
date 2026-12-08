@@ -160,6 +160,7 @@ Supervisor integration with fake devices and isolated file/number processing.
 | `test_ee_ald_recipe.py` | Pulsed-beam mode: per-cycle beam pulse, gas lead/handoff off the single overlap, reignite mid-exposure, abort mid-dose |
 | `test_ee_cvd_recipe.py` | Continuous-beam mode: beam on/off lifecycle, reignite watchdog, the cycle-clock gas schedule staying locked across a reignite, abort |
 | `test_dose_pulses.py` | ALD/CVD repeated precursor dose counts, closed-valve waits, and cycle duration |
+| `test_gauge_poll.py` | Precursor Baratron fast poll remains separate from thermocouple polling and the run-row clock |
 | `test_prestart.py` | The operator pre-start sequence: happy path, unlimited-retry strike, a drop mid-hold restarting the hold, grounding the beam however it ends |
 | `test_prestart_recipes.py` | Pre-start schema/capability coverage, protected Current recipe parity, typed parameter resolution and fail-closed target/action validation |
 | `test_prestart_recording.py` | Named pre-start trace covers primed samples, events and live FS-1 points; run handoff, failure and abort close it correctly |
@@ -171,6 +172,7 @@ Supervisor integration with fake devices and isolated file/number processing.
 | `test_run_setup_routes.py` | Review and apply checks require gas acknowledgement and reject stale or active-run requests |
 | `test_mfc_interlock.py` | The Ar MFC isolation interlock — the one check no earlier ad hoc harness could exercise, because it lives in `Supervisor` itself, which every earlier fake replaced wholesale |
 | `test_mfc_flow_flags.py` | Two-second MFC settling grace, one Error Log flag per flow excursion, and recovery without repeated events |
+| `test_mfc_valve_position.py` | MKS G50 valve-position percent register, missing-register handling and unscaled HTTP fallback |
 | `test_cycle_numbering.py` | Fractional cycle numbers: the clock freezing on a reignite/pause, monotonicity across a cycle boundary, the by-cycle export dropping frozen samples, and `recipe_step` naming a freeze itself (`reignite` vs `pause`) rather than a separate 0/1 column |
 | `test_ellipsometer_decode.py` | The FS-1 wire format: record decoding against real captured bytes, resync past garbage, field-name-keyed parsing |
 | `test_ellipsometer_merge.py` | The post-run join: dyn-file parsing (both shapes, minutes vs seconds), the time-map fit, the combined by-cycle merge and its warnings |

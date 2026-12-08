@@ -329,7 +329,7 @@ function fakeElement(value = '') {
 
 // MFC telemetry keeps the requested isolation interlock visible in its live tile.
 {
-  const fields = new Map(['name','gas','flow','sp','fs','temp','mode','health','err','iso','bar','input']
+  const fields = new Map(['name','gas','flow','sp','fs','valve-position','temp','mode','health','err','iso','bar','input']
     .map(name => [name, fakeElement()]));
   const setFlow = fakeElement();
   const tile = {classList:{toggle() {}}, querySelector(selector) {
@@ -346,11 +346,16 @@ function fakeElement(value = '') {
   panels.mfcs({mfcs:[{id:'ar', label:'Argon', connected:true, isolation_valve:'ar_valve',
     full_scale_sccm:10, health:{}, device_mode:'flow'}],
     valves:[{id:'ar_valve', label:'Ar isolation', open:false}],
-    snapshot:{'mfc.ar.flow':2, 'mfc.ar.flow_pct':20, 'mfc.ar.setpoint':2, 'mfc.ar.temp':24}});
+    snapshot:{'mfc.ar.flow':2, 'mfc.ar.flow_pct':20, 'mfc.ar.setpoint':2,
+      'mfc.ar.valve_position':37.25, 'mfc.ar.temp':24}});
   assert.equal(setFlow.disabled, true, 'closed isolation valve disables the set-flow command');
   assert.equal(fields.get('input').disabled, true, 'closed isolation valve disables its input');
   assert.match(fields.get('iso').textContent, /Ar isolation is closed/);
   assert.equal(fields.get('flow').textContent, '2.000', 'live flow updates without rebuilding the tile');
+  assert.equal(fields.get('valve-position').textContent, '37.3%', 'reported valve position appears as percent');
+  panels.mfcs({mfcs:[{id:'ar', label:'Argon', connected:true, full_scale_sccm:10,
+    health:{}, device_mode:'flow'}], valves:[], snapshot:{'mfc.ar.valve_position':null}});
+  assert.equal(fields.get('valve-position').textContent, '—', 'unavailable valve position clears the tile');
 }
 
 console.log('PASS control transport lifecycle, run forms and device commands');

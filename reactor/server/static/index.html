@@ -223,7 +223,7 @@
             <div class="subhead">Precursor fill regulation</div>
             <div class="params">
               <label class="adv">Fill pulse on (s)<input type="number" id="p_fill_pulse_on_s" step="0.01" value="0.10"></label>
-              <label class="adv">Fill pulse off (s)<input type="number" id="p_fill_pulse_off_s" step="0.01" value="0.30"></label>
+              <label class="adv">Fill settle after pulse (s)<input type="number" id="p_fill_pulse_off_s" step="0.01" min="0" value="0.30" title="Wait this long after closing the fill valve, then require a new Baratron reading before another pulse."></label>
               <label class="adv">Fill flag tolerance (%)<input type="number" id="p_tolerance_pct" step="1" value="20"></label>
             </div>
             <div class="hint">Flag tolerance only warns — fill pressure drifting
@@ -694,7 +694,7 @@
     <div class="body" id="hcpesEditor"></div>
   </details>
 
-  <div class="pageversion">Reactor Interface 2.1.7</div>
+  <div class="pageversion">Reactor Interface 2.1.8</div>
 </section>
 
 </main>

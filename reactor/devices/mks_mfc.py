@@ -1,6 +1,6 @@
 """MKS G50 mass flow controllers.
 
-Flow, temperature and setpoint over Modbus TCP; setpoint writes over Modbus;
+Flow, temperature, valve position and setpoint over Modbus TCP; setpoint writes over Modbus;
 full scale and identity over the device's own HTTP interface.
 
 --------------------------------------------------------------------------
@@ -267,6 +267,7 @@ class MksMfc(Device):
                 self._bad(f"{p}.flow", "sccm", exc),
                 self._bad(f"{p}.setpoint", "sccm", exc),
                 self._bad(f"{p}.temp", "C", exc),
+                self._bad(f"{p}.valve_position", "%", exc),
             ]
 
         fs = _f(io, "full_scale")
@@ -288,6 +289,8 @@ class MksMfc(Device):
                     ok=setpoint is not None),
             Reading(key=f"{p}.valve_raw", value=valve_raw, unit="",
                     ok=valve_raw is not None),
+            Reading(key=f"{p}.valve_position", value=None, unit="%", ok=False,
+                    detail="Valve position is unavailable over HTTP"),
             Reading(key=f"{p}.temp", value=temp, unit="C", ok=temp is not None),
             Reading(key=f"{p}.full_scale", value=self.full_scale_sccm, unit="sccm"),
         ]
@@ -297,7 +300,7 @@ class MksMfc(Device):
         return out
 
     async def _read_modbus(self, p: str) -> list[Reading] | None:
-        """Flow / temperature / setpoint over Modbus, or None to fall back.
+        """Flow / temperature / valve position / setpoint over Modbus, or None to fall back.
 
         Returns None (rather than raising or publishing an error) on any Modbus
         trouble, so a device whose session has gone stale simply drops back to
@@ -324,11 +327,23 @@ class MksMfc(Device):
         temp = regs.decode_float(list(temp_rr.registers))
         setpoint = regs.decode_float(list(sp_rr.registers))
 
+        # A missing valve-position register must not hide otherwise valid flow.
+        try:
+            async with self._lock:
+                valve_rr = await self._client.read_input_registers(
+                    regs.valve_pos_read, count=2, **self._kw)
+            valve_position = (None if valve_rr.isError() else
+                              regs.decode_float(list(valve_rr.registers)))
+        except Exception:
+            valve_position = None
+
         self.last_error = ""
         out = [
             Reading(key=f"{p}.flow", value=flow, unit="sccm"),
             Reading(key=f"{p}.setpoint", value=setpoint, unit="sccm"),
             Reading(key=f"{p}.temp", value=temp, unit="C"),
+            Reading(key=f"{p}.valve_position", value=valve_position, unit="%",
+                    ok=valve_position is not None),
             Reading(key=f"{p}.full_scale", value=self.full_scale_sccm, unit="sccm"),
         ]
         if self.full_scale_sccm:

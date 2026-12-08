@@ -10,7 +10,7 @@ const LABELS = {
   grid_voltage_v:'Grid voltage (V)', steering_current_a:'Steering current limit (A)',
   collimating_current_a:'Collimating current limit (A)',
   sample_bias_lead_s:'Bias lead (s)', sample_bias_trail_s:'Bias trail (s)',
-  fill_pulse_on_s:'Fill pulse on (s)', fill_pulse_off_s:'Fill pulse off (s)',
+  fill_pulse_on_s:'Fill pulse on (s)', fill_pulse_off_s:'Fill settle after pulse (s)',
   tolerance_pct:'Fill flag tolerance (%)', reignite_pulse_s:'Reignite pulse (s)',
   reignite_settle_s:'Reignite settle (s)', ar_close_delay_s:'Ar close delay (s)',
   ar_soft_open_pulses:'Ar soft-open pulses', ar_soft_open_on_s:'Ar pulse width (s)',

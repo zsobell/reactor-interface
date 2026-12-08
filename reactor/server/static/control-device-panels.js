@@ -193,6 +193,7 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
         </div>
         <div class="kv" style="margin-top:6px"><span>Setpoint (device)</span><span data-f="sp">—</span></div>
         <div class="kv"><span>Full scale</span><span data-f="fs">—</span></div>
+        <div class="kv"><span>Valve position</span><span data-f="valve-position">—</span></div>
         <div class="kv"><span>Body temp</span><span data-f="temp">—</span></div>
         <div class="kv"><span>Device mode</span><span data-f="mode">—</span></div>
         <div class="note" data-f="health"></div>
@@ -216,6 +217,9 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
       put(el, "fs", m.full_scale_sccm === null || m.full_scale_sccm === undefined
         ? "—" : `${num(m.full_scale_sccm,1)} sccm`
           + (typeof pct === "number" ? `  (${pct.toFixed(1)}%)` : ""));
+      const valvePosition = s.snapshot[`mfc.${m.id}.valve_position`];
+      put(el, "valve-position", typeof valvePosition === "number"
+        ? `${valvePosition.toFixed(1)}%` : "—");
       put(el, "temp", num(s.snapshot[`mfc.${m.id}.temp`],1) + " °C");
       put(el, "mode", m.device_mode || "—");
       const bad = m.health

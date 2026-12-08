@@ -258,10 +258,9 @@ def main(argv: list[str] | None = None) -> int:
     ell = cfg.ellipsometer
 
     print(f"  site        : {cfg.site.name}")
-    # Three independent timers, three numbers. This used to print current_hz
-    # twice and label it "current + MFC", which hid the MFC rate entirely - and
-    # that rate is deliberately just ABOVE the row rate (see SiteConfig).
-    print(f"  loop rate   : {cfg.site.loop_hz} Hz DAQ / "
+    # Independent timers; gauge acquisition does not alter recording cadence.
+    print(f"  loop rate   : {cfg.site.loop_hz} Hz slow DAQ / "
+          f"{cfg.site.gauge_hz} Hz dose gauge / "
           f"{cfg.site.current_hz} Hz current+rows / {cfg.site.mfc_hz} Hz MFC")
     print(f"  pressure    : {cfg.pressure.channel}  curve={curve}")
     print(f"  stage TC    : {cfg.stage_temp.channel or '(disabled)'}"

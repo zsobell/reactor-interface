@@ -135,10 +135,14 @@ flowchart TD
 
 ## Polling and experiment timing
 
-Three asyncio tasks poll at separate rates: DAQ/supplies at `loop_hz` 2 Hz,
-current/telemetry at `current_hz` 5 Hz, and MFCs at `mfc_hz` 6 Hz by default.
+Four asyncio tasks poll at separate rates: thermocouples/supplies at `loop_hz` 2 Hz,
+the voltage module carrying the precursor dose Baratron at `gauge_hz` 10 Hz,
+current/telemetry and run rows at `current_hz` 5 Hz, and MFCs at `mfc_hz` 6 Hz by default.
 Blocking instrument calls use worker threads and device locks. MFC reads cannot
 hold up the current loop. Recipes and pre-start execute on the event loop.
+The fill controller waits for a newly acquired pressure value after each pulse's
+operator-set settle interval before it can pulse again. The fast gauge poll does
+not submit recording rows; manual and run recording retain their existing rates.
 
 `Clock.elapsed` is monotonic and drives exposure credit, holds, deadlines,
 cycle progress and ETA. `Clock.wall` supplies epoch timestamps for events,

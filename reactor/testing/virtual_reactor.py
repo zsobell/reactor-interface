@@ -94,12 +94,12 @@ class FakeDaq:
     async def configure(self, plan) -> None:
         self._plan = plan
 
-    async def read_ai(self) -> list[Reading]:
+    async def read_ai(self, devices: set[str] | None = None) -> list[Reading]:
         if self._plan is None:
             return []
         return [
             Reading(key=s.key, value=self.raw.get(s.key, 0.0), unit=s.unit, ok=True)
-            for s in self._plan.ai
+            for s in self._plan.ai if devices is None or s.device in devices
         ]
 
     async def write_do(self, key: str, value: bool) -> None:
@@ -508,8 +508,8 @@ class VirtualReactor:
 
     async def tick(self) -> None:
         """Advance telemetry by exactly one sample: one slow-loop DAQ read
-        (`_cycle`), one MFC poll (`_mfc_cycle`) and one fast-loop current read
-        + publish (`_current_cycle`) - the same three methods the real
+        (`_cycle`), one voltage poll (`_gauge_cycle`), one MFC poll (`_mfc_cycle`)
+        and one fast-loop current read + publish (`_current_cycle`) - the same
         background loops call every period, just invoked on your schedule
         instead of a timer's. This is what drives self.sup.history, the
         run-export CSV, and the manual data logger, so call it in a loop
@@ -517,12 +517,13 @@ class VirtualReactor:
         ...) rather than only at the end - a test that never ticks never
         produces a sample.
 
-        On real hardware these three run at different rates (site.loop_hz,
-        site.mfc_hz, site.current_hz) precisely because an MFC read is slow;
+        On real hardware these four run at different rates (site.loop_hz,
+        site.gauge_hz, site.mfc_hz, site.current_hz);
         here they advance together, so every channel is fresh on every tick.
         A test that needs the real staggering - e.g. checking that a channel
         which wasn't resampled is logged blank - must call the individual
         methods itself rather than tick()."""
         await self.sup._cycle()
+        await self.sup._gauge_cycle()
         await self.sup._mfc_cycle()
         await self.sup._current_cycle()

@@ -182,12 +182,14 @@ class NiDaqBackend:
 
     # -- reads -------------------------------------------------------------- #
 
-    async def read_ai(self) -> list[Reading]:
-        return await asyncio.to_thread(self._read_ai_sync)
+    async def read_ai(self, devices: set[str] | None = None) -> list[Reading]:
+        return await asyncio.to_thread(self._read_ai_sync, devices)
 
-    def _read_ai_sync(self) -> list[Reading]:
+    def _read_ai_sync(self, devices: set[str] | None = None) -> list[Reading]:
         out: list[Reading] = []
         for task, specs in self._ai_tasks.values():
+            if devices is not None and specs[0].device not in devices:
+                continue
             try:
                 raw = task.read()
                 if not isinstance(raw, list):

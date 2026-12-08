@@ -102,8 +102,9 @@ The control page is [index.html](reactor/server/static/index.html), with
 `control.css` and `control.js` composing the transport, run-form, device-panel,
 live-chart, pre-start, HCPES and aperture-card ES modules. It uses vanilla
 JavaScript with no build step or external libraries. It talks to the
-server over a WebSocket. DAQ and supply readings use `site.loop_hz` (2 Hz
-default), sample current and telemetry publish use `site.current_hz` (5 Hz),
+server over a WebSocket. Thermocouples and supplies use `site.loop_hz` (2 Hz
+default), the precursor Baratron voltage module uses `site.gauge_hz` (10 Hz),
+sample current and telemetry publish use `site.current_hz` (5 Hz),
 and the MFCs have their own `site.mfc_hz` loop (6 Hz), so a slow network read
 cannot stall the plasma diagnostic.
 
@@ -116,7 +117,7 @@ Three tabs:
   temperatures) each with its own time window, hover readout, and
   drag-to-zoom.
 - **Hardware** — valves (grouped by control box, each individually actuable
-  and renameable), the 3 MFCs (live flow + settable flow, renameable), other
+  and renameable), the 3 MFCs (live flow, reported internal valve position %, settable flow, renameable), other
   pressure gauges, other inputs, instruments, Keithley power-supply voltage/current
   controls and output toggles, and the Glassman monitor (HV off at run end), the **ellipsometer** readout (stream
   state, points banked this acquisition, live fit), and primary-sensor detail.

@@ -84,8 +84,8 @@ programs able to drive a valve line.
 
 Roughly 14 samples/second **total per NI 9211**, shared across that module's
 four channels. The current map reads four thermocouples on Mod4 and two on
-Mod2 at 2 Hz, below each module's aggregate limit. Pressure and the DMM are on
-different devices and polling paths.
+Mod2 at 2 Hz, below each module's aggregate limit. The separate NI 9201 voltage
+module carrying the Baratrons polls at 10 Hz; the DMM uses its own 5 Hz path.
 
 If the control loop starts falling behind, drop `site.loop_hz` to `1.0` — which is
 approximately what the LabVIEW version ran at anyway.
@@ -180,7 +180,7 @@ full scale currently reported by each device. All valves are normally closed.
 
 #### Full scale comes over HTTP, not Modbus
 
-Flow, temperature and setpoint are read over Modbus (see the register map
+Flow, temperature, valve position and setpoint are read over Modbus (see the register map
 below). **Full scale is not in the Modbus map and must come over HTTP.**
 `0xC006` is called `Opt_FullScale` and is *not* the selected-gas engineering
 full scale reported by the web interface.
@@ -200,9 +200,16 @@ deviceid.conn_list                who is currently connected
 
 **Full scale is read on connect and refreshed with the slower HTTP identity
 read (every twentieth MFC poll by default); it is never configured.** The fast
-flow/temperature/setpoint path stays on Modbus. Full scale changes with the
+flow/temperature/valve-position/setpoint path stays on Modbus. Full scale changes with the
 selected gas, so a hardcoded or documented snapshot would silently become
 wrong after a gas change.
+
+The Hardware MFC tiles show the device's reported Valve Position in percent
+from input register `0x4004`. The HTTP fallback exposes only a raw
+`valve_command` value with no confirmed percent scale, so the tile shows `—`
+when the Modbus position reading is unavailable.
+This is the MFC's internal valve opening, not the last-commanded state of a
+separate pneumatic isolation valve.
 
 #### The Modbus register map — from the device itself
 
