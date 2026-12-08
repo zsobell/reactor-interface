@@ -694,13 +694,13 @@ async function rescan(){
     const prev = sel.value;
     sel.innerHTML = j.files.length
       ? j.files.map(f =>
-          `<option value="${esc(f.name)}" title="${esc(f.name)}">${esc(f.display_name || f.name)}  —  ${esc(f.kind)}</option>`
+          `<option value="${esc(f.name)}" title="${esc(f.name)}">${esc(f.display_name || f.name)}  —  ${esc(f.kind)}${f.merge_number ? ` · ${esc(f.merge_number)}` : ""}</option>`
         ).join("")
       : `<option value="">— no CSVs in ${esc(j.dir)} —</option>`;
     // Default to the newest plot-ready file. Files are newest-first, but a
     // plain name sort puts "_run.csv" above "_bycycle.csv" for the same run,
     // and the by-cycle one is the one you actually want against cycle number.
-    const best = j.files.find(f => f.name.endsWith("_reactor_synced.csv"))
+    const best = j.files.find(f => f.kind === "merged + ellipsometry")
               || j.files.find(f => f.name.endsWith("_bycycle.csv"));
     if(best) sel.value = best.name;
     if(prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
@@ -1040,7 +1040,7 @@ let NEWEST_SYNCED = "";
 async function newestSynced(){
   try{
     const j = await (await fetch("/api/data/files")).json();
-    const f = (j.files || []).find(x => x.name.endsWith("_reactor_synced.csv"));
+    const f = (j.files || []).find(x => x.kind === "merged + ellipsometry");
     return f ? f.name : "";
   }catch(_){ return ""; }
 }

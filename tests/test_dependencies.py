@@ -77,10 +77,16 @@ async def ellipsometer_lifecycle(c, missing_device):
             c.check("ellipsometer state callback reaches operator events",
                     any(e["kind"] == "ellipsometer" and e["message"] == "stream connected"
                         for e in sup.events))
-            client.emit(EllipsometerPoint.from_fields(
-                {"n": 1, "Time": 0, "Thick(nm).1": 12.5}, t_recv=1700000000.0))
+            point = EllipsometerPoint.from_fields(
+                {"n": 1, "Time": 0, "Thick(nm).1": 12.5}, t_recv=1700000000.0)
+            client.emit(point)
             await sup.recording.drain()
             status = sup.state()["ellipsometer"]
+            chart = sup.telemetry.ellipsometer_trend()
+            c.check("FS-1 point enters sparse chart history once",
+                    len(chart) == 1 and chart[0]["t"] == point.t_recv
+                    and chart[0]["thickness"] == point.thickness
+                    and chart[0]["new_acquisition"])
             path = Path(sup.recording.status()["ellipsometer"]["path"])
             c.check("injected point callback reaches recording and telemetry",
                     status["connected"] and status["points_seen"] == 1
@@ -89,6 +95,9 @@ async def ellipsometer_lifecycle(c, missing_device):
             from reactor.server.app import create_app
             from tests._support import asgi_call
             app = create_app(supervisor=sup)
+            code, result = await asgi_call(app, "GET", "/api/ellipsometer/trend")
+            c.check("new browser can recover actual FS-1 point history",
+                    code == 200 and result["samples"] == chart)
             code, result = await asgi_call(
                 app, "POST", "/api/ellipsometer/reset-collection")
             c.check("reset route closes local capture and reports wait state",
@@ -103,6 +112,10 @@ async def ellipsometer_lifecycle(c, missing_device):
             client.emit(EllipsometerPoint.from_fields(
                 {"n": 1, "Time": 0, "Thick(nm).1": 14}, t_recv=1700000002.0))
             await sup.recording.drain()
+            chart = sup.telemetry.ellipsometer_trend()
+            c.check("new FS-1 acquisition starts a separate chart segment",
+                    len(chart) == 3 and chart[-1]["new_acquisition"]
+                    and not chart[-2]["new_acquisition"])
             c.check("next data set resumes capture after route reset",
                     sup.state()["ellipsometer"]["capture_rows"] == 1
                     and not sup.state()["ellipsometer"]["waiting_for_new"])

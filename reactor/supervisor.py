@@ -149,6 +149,8 @@ class Supervisor:
         self._refresh_aperture_lifetime_sample()
         self.readings: dict[str, Reading] = {}
         self.history: deque[dict[str, Any]] = deque(maxlen=HISTORY_SAMPLES)
+        # Actual FS-1 measurements, kept separately from the 5 Hz reactor rows.
+        self.ellipsometer_history: deque[dict[str, Any]] = deque(maxlen=3600)
         # Compact read-only scrollback for Hardware sensor popups. The full
         # telemetry rows above stay capped at one hour for the Run charts.
         self.sensor_history: deque[dict[str, Any]] = deque(maxlen=SENSOR_HISTORY_SAMPLES)
@@ -2105,6 +2107,17 @@ class Supervisor:
         self.recording.capture_ellipsometer_point(
             point, self.cfg.ellipsometer.idle_gap_s
         )
+        previous = self.ellipsometer_history[-1] if self.ellipsometer_history else None
+        new_acquisition = (previous is None or point.index <= 1
+                           or point.index < previous["index"]
+                           or (previous["time_s"] is not None and point.time_s is not None
+                               and point.time_s < previous["time_s"])
+                           or point.t_recv - previous["t"] > self.cfg.ellipsometer.idle_gap_s)
+        self.ellipsometer_history.append({
+            "t": point.t_recv, "index": point.index, "time_s": point.time_s,
+            "thickness": point.thickness, "unit": point.thickness_unit,
+            "fit_diff": point.fit_diff, "new_acquisition": new_acquisition,
+        })
 
     def _on_ellipsometer_state(self, connected: bool, detail: str) -> None:
         self._event("ellipsometer",

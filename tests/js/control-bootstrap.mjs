@@ -122,9 +122,15 @@ const frame = {
 let plotDraws = 0;
 const runCanvas = elements.get('chart');
 runCanvas.clientWidth = 500; runCanvas.clientHeight = 280;
+const ellRunCanvas = elements.get('ellRunChart');
+const ellHwCanvas = elements.get('ellHwChart');
+ellRunCanvas.clientWidth = 500; ellRunCanvas.clientHeight = 180;
+ellHwCanvas.clientWidth = 360; ellHwCanvas.clientHeight = 220;
 const drawing = new Proxy({}, {get:(_target, key) => key === 'measureText'
   ? () => ({width:0}) : () => {}});
 runCanvas.getContext = () => {plotDraws++; return drawing;};
+ellRunCanvas.getContext = () => {plotDraws++; return drawing;};
+ellHwCanvas.getContext = () => {plotDraws++; return drawing;};
 sockets[0].onmessage({data:JSON.stringify(frame)});
 assert.equal(elements.get('siteName').textContent, 'Test reactor');
 assert.equal(elements.get('pressure').textContent, '2.00e-8',
@@ -132,6 +138,10 @@ assert.equal(elements.get('pressure').textContent, '2.00e-8',
 assert.equal(elements.get('hwPressure').textContent, '2.00e-8',
   'the same telemetry frame updates Hardware');
 assert.ok(plotDraws > 0, 'the telemetry frame reaches the Run plot drawing path');
+assert.ok(requested.includes('/api/ellipsometer/trend'),
+  'the new charts restore recent actual FS-1 points');
+assert.equal(typeof elements.get('followBtnEllRun').onclick, 'function');
+assert.equal(typeof elements.get('followBtnEllHw').onclick, 'function');
 await elements.get('aldStart').onclick();
 frame.recipe = {state:'running', recipe:'EE-ALD', started_at:1700000001,
   cycle:1, cycles_total:1};

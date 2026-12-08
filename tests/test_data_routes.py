@@ -54,6 +54,19 @@ async def main():
         saved = root / data["saved_as"]
         c.check("saved beside the sidecar", saved.parent == folder and saved.exists())
         c.check("saved and downloaded CSV agree", saved.read_bytes() == data["csv"].encode())
+        status, repeated = await request(app, url, method="POST", body=text)
+        c.check("repeat merge appends its number without overwriting",
+                status == 200 and repeated["filename"] == "Test_reactor_synced_02.csv"
+                and (root / repeated["saved_as"]).exists())
+        status, listing = await request(app, "/api/data/files")
+        first_entry = next(row for row in listing["files"]
+                           if row["name"] == data["saved_as"])
+        repeated_entry = next(row for row in listing["files"]
+                              if row["name"] == repeated["saved_as"])
+        c.check("original and repeat merges retain type and ordinal",
+                first_entry["kind"] == repeated_entry["kind"] == "merged + ellipsometry"
+                and first_entry["merge_number"] == "01"
+                and repeated_entry["merge_number"] == "02")
         status, _ = await request(app, url, method="POST")
         c.check("empty upload still rejected", status == 400)
         side.write_text(
@@ -84,6 +97,10 @@ async def main():
         setup.write_text("{}", encoding="utf-8")
         identity.write_text(json.dumps({"schema_version": 1, "name": "Test",
             "date": "2026-01-01", "number": 1}), encoding="utf-8")
+        numbered = folder / "Test_260101_120000_reactor_synced_02.csv"
+        next_numbered = folder / "Test_260101_120000_reactor_synced_03.csv"
+        for path in (numbered, next_numbered):
+            path.write_text("test", encoding="utf-8")
         (folder / "Test_260101_130000_analysis.json").write_text(json.dumps({
             "schema_version": 1, "name": "Better run", "date": "2026-01-01",
             "number": 1}), encoding="utf-8")
@@ -92,6 +109,22 @@ async def main():
         chosen = next(row for row in data["files"] if row["name"] == selected)
         c.check("new run selector entry has readable name and date",
                 status == 200 and chosen["display_name"] == "Test · 2026-01-01")
+        c.check("numbered merges retain run identity and show merge number",
+                all(next(row for row in data["files"]
+                         if row["name"] == f"Test/{path.name}")["display_name"]
+                    == "Test · 2026-01-01" and
+                    next(row for row in data["files"]
+                         if row["name"] == f"Test/{path.name}")["merge_number"]
+                    == f"{number:02d}"
+                    for number, path in ((2, numbered), (3, next_numbered))))
+        c.check("numbered merges show merged type",
+                all(next(row for row in data["files"]
+                         if row["name"] == f"Test/{path.name}")["kind"]
+                    == "merged + ellipsometry" for path in (numbered, next_numbered)))
+        for path in (numbered, next_numbered):
+            preview = files.delete_preview(f"Test/{path.name}")
+            c.check("numbered merge delete targets only its own export",
+                    preview["files"] == [f"Test/{path.name}"])
         status, data = await asgi_call(app, "POST", "/api/data/rename",
             {"name": selected, "new_name": "Better run"})
         c.check("rename updates persistent display identity",

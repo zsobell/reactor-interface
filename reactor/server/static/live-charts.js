@@ -1,8 +1,8 @@
 /** Live chart rendering and interaction, independent of control commands. */
-export function createLiveCharts({$, trend, num, clock, sci, fmtCurrent,
+export function createLiveCharts({$, trend, ellPoints, num, clock, sci, fmtCurrent,
                                   currentUnit, esc, setHtml}) {
 // ---------------------------------------------------------------- chart
-// Three independent charts (run monitor, MFC flow, temperatures), each with
+// Independent charts (run monitor, MFC flow, temperatures and FS-1), each with
 // its own time window, hover, and drag-to-zoom - a ChartCtl per chart holds
 // exactly the state that used to be the single set of `view`/`hover`/
 // `zoomSel`/`GEOM` globals. Interaction (mouse + keyboard) is wired once,
@@ -29,6 +29,8 @@ function makeChartCtl(defaultWindowS){
 const RUN_CHART  = makeChartCtl(300);
 const MFC_CHART  = makeChartCtl(120);
 const TEMP_CHART = makeChartCtl(600);
+const ELL_RUN_CHART = makeChartCtl(300);
+const ELL_HW_CHART = makeChartCtl(300);
 
 const PADL = 60, PADR = 22;
 function visibleRangeFor(ctl){
@@ -162,6 +164,7 @@ function drawPanel(g, title, x0, y0, W, H, pts, X, log, series, mul=1, rangePts=
   for(const s of series){
     g.strokeStyle=s.color; g.lineWidth=1.6; g.beginPath(); let drawing=false;
     for(const r of pts){
+      if(r.new_acquisition) drawing=false;
       const v=r[s.key];
       if(typeof v!=="number"||!Number.isFinite(v)){ drawing=false; continue; }
       const px=X(r.t), py=Y(v);
@@ -268,7 +271,45 @@ function drawTempChart(){
     + (ctl.view.follow ? "" : `<span style="color:var(--warn)">paused — press Follow live</span>`));
 }
 
-// --- hover readout + drag-to-zoom band, generic across all 3 charts ---
+function drawEllChart(canvasId, legendId, ctl){
+  const cv = $(canvasId);
+  if(!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if(w < 2 || h < 2) return;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const g = cv.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  const {t0,t1} = visibleRangeFor(ctl), span = Math.max(1,t1-t0);
+  const W = w-PADL-PADR;
+  const X = t => PADL+W*(t-t0)/span;
+  const pts = ellPoints.filter(r => r.t >= t0-2 && r.t <= t1+2);
+  const panel = drawPanel(g,"FS-1 LIVE FIT THICKNESS (nm)",PADL,4,W,h-28,
+    pts,X,false,[{key:"thickness_nm",color:"#a371f7"}]);
+  g.fillStyle="#a371f7";
+  for(const p of pts){
+    if(!Number.isFinite(p.thickness_nm)) continue;
+    g.beginPath(); g.arc(X(p.t),panel.Y(p.thickness_nm),2,0,Math.PI*2); g.fill();
+  }
+  if(!pts.length){
+    g.fillStyle="#8b949e"; g.font="11px system-ui"; g.textAlign="center";
+    g.fillText("No FS-1 points in this time window",PADL+W/2,h/2);
+  }
+  ctl.geom = {X,invX:px=>t0+(px-PADL)/W*span,PADL,W,t0,t1,
+              top:4,bottom:h-24,pts,panels:[panel]};
+  g.fillStyle="#8b949e"; g.font="11px system-ui"; g.textAlign="center";
+  g.fillText(clock(t0),PADL+26,h-4);
+  g.fillText(clock(t1),PADL+W-26,h-4);
+  drawOverlaysFor(g,w,h,ctl,s=>[clock(s.t),
+    {color:"#a371f7",text:`#${s.index} · ${num(s.thickness_nm,2)} nm`},
+    `Fit diff ${sci(s.fit_diff,3)}`]);
+  setHtml($(legendId),`<span><i style="background:#a371f7"></i>FS-1 live fit (refit for final thickness)</span>`
+    +(ctl.view.follow ? "" : `<span style="color:var(--warn)">paused — press Follow live</span>`));
+}
+const drawEllRun = () => drawEllChart("ellRunChart","ellRunLegend",ELL_RUN_CHART);
+const drawEllHw = () => drawEllChart("ellHwChart","ellHwLegend",ELL_HW_CHART);
+
+// --- hover readout + drag-to-zoom band, generic across all charts ---
 function nearestSampleIn(pts, t){
   if(!pts || !pts.length) return null;
   let best = pts[0], bd = Math.abs(pts[0].t - t);
@@ -344,7 +385,7 @@ function drawOverlaysFor(g, w, h, ctl, lineBuilder){
   g.restore();
 }
 
-function drawAllCharts(){ drawChart(); drawMfcChart(); drawTempChart(); }
+function drawAllCharts(){ drawChart(); drawMfcChart(); drawTempChart(); drawEllRun(); drawEllHw(); }
 
 // Drag across a plot to zoom to that time range; arrow keys pan/zoom while the
 // cursor is over a chart; hover shows the value under the cursor. No wheel
@@ -412,9 +453,13 @@ function wireChartControls(followId, selId, ctl, redraw){
 registerChart("chart", RUN_CHART, drawChart);
 registerChart("mfcChart", MFC_CHART, drawMfcChart);
 registerChart("tempChart", TEMP_CHART, drawTempChart);
+registerChart("ellRunChart", ELL_RUN_CHART, drawEllRun);
+registerChart("ellHwChart", ELL_HW_CHART, drawEllHw);
 wireChartControls("followBtn", "windowSel", RUN_CHART, drawChart);
 wireChartControls("followBtnMfc", "windowSelMfc", MFC_CHART, drawMfcChart);
 wireChartControls("followBtnTemp", "windowSelTemp", TEMP_CHART, drawTempChart);
+wireChartControls("followBtnEllRun", "windowSelEllRun", ELL_RUN_CHART, drawEllRun);
+wireChartControls("followBtnEllHw", "windowSelEllHw", ELL_HW_CHART, drawEllHw);
 
 window.addEventListener("resize", drawAllCharts);
 

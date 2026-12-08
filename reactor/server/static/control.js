@@ -1,4 +1,5 @@
 import {createLiveCharts} from "./live-charts.js";
+import {appendEllPoint} from "./ell-chart-data.js";
 import {createControlTransport, SHUTDOWN_HINT} from "./control-transport.js";
 import {createRunForms} from "./control-run-forms.js";
 import {createRunSetupLoader} from "./control-run-setup.js";
@@ -19,6 +20,7 @@ const $ = id => document.getElementById(id);
 let CFG = {};
 let lastRunState = "idle";
 const trend = [];
+const ellPoints = [];
 const updateRunGrowth = createRunGrowth();
 
 const num = (v,d=3) =>
@@ -136,6 +138,12 @@ function render(s){
   apertureCard.render(s.aperture_lifetime || {});
 
   charts.update(s);
+  const e = s.ellipsometer;
+  if(e?.last_recv && e.last_index != null)
+    appendEllPoint(ellPoints,{t:e.last_recv,index:e.last_index,
+      time_s:e.last_time_s,
+      thickness:e.last_thickness,unit:e.last_thickness_unit,
+      fit_diff:e.last_fit_diff});
   runForms.updateGasNames(s.mfcs || []);
   const rv = s.run_valves || {dose:"prec1", plasma:"plasma_ground"};
   const vopen = {};
@@ -766,6 +774,18 @@ function clearErrorLogThrough(cutoff){
   updateErrCount();
 }
 
+async function seedEllTrend(){
+  try{
+    const r = await fetch("/api/ellipsometer/trend");
+    if(!r.ok) return;
+    const rows = (await r.json()).samples || [];
+    const merged = [...rows, ...ellPoints].sort((a,b) => a.t-b.t);
+    ellPoints.length = 0;
+    for(const row of merged) appendEllPoint(ellPoints,row);
+    drawAllCharts();
+  }catch(_){ /* live points still arrive through telemetry */ }
+}
+
 function pushLog(log, list){
   let added = 0;
   for(const e of list || []){
@@ -824,7 +844,7 @@ function events(s){
   renderAlertChips(live);
 }
 
-const charts = createLiveCharts({$, trend, num, clock, sci, fmtCurrent,
+const charts = createLiveCharts({$, trend, ellPoints, num, clock, sci, fmtCurrent,
                                   currentUnit, esc, setHtml});
 const {drawAllCharts, drawChart, smoothing} = charts;
 const transport = createControlTransport({$, document, fetchImpl:fetch,
@@ -1147,6 +1167,8 @@ let bootstrapComplete = false;
   runForms.refreshRunName(false);
   $("shutdownHint").textContent = SHUTDOWN_HINT;
   await seedTrend();
+  if(pageDisposed) return;
+  await seedEllTrend();
   if(pageDisposed) return;
   await seedEvents();
   if(pageDisposed) return;

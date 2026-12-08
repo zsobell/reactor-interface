@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,6 +19,19 @@ from fastapi.responses import FileResponse
 from ..analysis import ellipsometer_merge as ell
 from ..run_identity import META_SUFFIX, display_name, next_number, read_identity
 from ..run_setup import SETUP_SUFFIX
+
+
+_NUMBERED_MERGED = re.compile(r"^(?P<run>.+)_reactor_synced_(?P<number>\d{2})\.csv$")
+
+
+def _merged_run_stem(name: str) -> str | None:
+    """Find the original run stem for merged files, including numbered copies."""
+    match = _NUMBERED_MERGED.fullmatch(name)
+    if match:
+        return match.group("run")
+    if name.endswith("_reactor_synced.csv"):
+        return name[:-len("_reactor_synced.csv")]
+    return None
 
 def merged_name(reactor_run: str, sidecar: str, filename: str) -> str:
     """Name the merged file after the RUN, not after the dropped refit file.
@@ -91,16 +105,23 @@ class DataFiles:
                 with contextlib.suppress(OSError):
                     st = p.stat()
                     identity = self.identity_for(p)
+                    merged = _merged_run_stem(p.name) is not None
+                    merge_number = _NUMBERED_MERGED.fullmatch(p.name)
                     out.append({"name": p.relative_to(d).as_posix(),
                                 "size": st.st_size, "mtime": st.st_mtime,
                                 "run_name": identity["name"] if identity else None,
-                                "display_name": display_name(identity) if identity else None})
+                                "display_name": display_name(identity) if identity else None,
+                                "merge_number": (merge_number.group("number") if merge_number
+                                                 else "01" if merged else None)})
         out.sort(key=lambda f: f["mtime"], reverse=True)
         return out
 
     @staticmethod
     def identity_path(path: Path) -> Path | None:
-        for suffix in ("_reactor_synced.csv", "_bycycle.csv", "_run.csv"):
+        merged_stem = _merged_run_stem(path.name)
+        if merged_stem is not None:
+            return path.with_name(merged_stem + META_SUFFIX)
+        for suffix in ("_bycycle.csv", "_run.csv"):
             if path.name.endswith(suffix):
                 return path.with_name(path.name[:-len(suffix)] + META_SUFFIX)
         return None
@@ -150,6 +171,10 @@ class DataFiles:
             "_events.log", "_errors.log", "_run_params.txt",
             "_ellipsometer.csv", META_SUFFIX, SETUP_SUFFIX,
         )
+        # Numbered merges are separate exports. Deleting one must not remove
+        # the run's unnumbered companions or its analysis identity.
+        if _NUMBERED_MERGED.fullmatch(selected.name):
+            return [selected]
         suffix = next((end for end in suffixes if selected.name.endswith(end)), None)
         if suffix is None:
             return [selected]
@@ -271,6 +296,8 @@ def create_data_router(
         for entry in entries:
             entry["kind"] = next((label for suffix, label in kinds.items()
                                   if entry["name"].endswith(suffix)), "csv")
+            if _merged_run_stem(Path(entry["name"]).name) is not None:
+                entry["kind"] = "merged + ellipsometry"
         return {"dir": str(files.directory), "files": entries}
 
     @router.get("/api/data/file")

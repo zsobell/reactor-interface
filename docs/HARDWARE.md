@@ -292,6 +292,22 @@ per-acquisition sidecar. It **never writes to the instrument** — the trigger
 sockets on 4000 and 4010 (how the old LabVIEW program triggered measurements)
 are deliberately untouched.
 
+The Run monitor and Hardware ellipsometer card plot the FS-1 live-fit thickness
+against the reactor receive clock. Each plot supports hover, drag zoom, arrow-key
+pan/zoom, and Follow live. Only received measurements are plotted; after the
+FS-1 stops sending points, the last trace stays visible until the live time
+window moves past it. The server retains the latest 3600 streamed points so a
+new browser can restore recent chart history. Angstrom values are converted to
+nm for the plot; the sidecar preserves the original value and unit.
+
+Each port-4001 record contains `n` (point index), `Fit_Diff` (fit residual),
+`Thick(<unit>).1` (live model thickness; observed units include `nm` and `A`),
+`AlignX`, `AlignY` (alignment), `Intensity`, `Time` (seconds from the FS-1
+acquisition start), and `Temp` (FS-1 temperature). The reactor also adds its
+own receive timestamp. All these decoded values are written to the sidecar;
+the live status currently exposes index, time, thickness/unit, and fit
+difference. The two live plots show thickness, with fit difference on hover.
+
 The Hardware tab's **Reset collection** button closes the current sidecar and
 waits for a new FS-1 data set before opening another. Points from the current
 data set are ignored after the reset. This changes recording only and does not

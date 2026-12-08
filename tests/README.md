@@ -238,7 +238,7 @@ test no longer requires a pre-existing repository `data/` directory.
 | `test_hcpes_recording.py` | Raw and qualified streams stay ordered and durable; plain-text summary, concise timeline CSV and point-section YAML stay readable (stage current in mA; steering/collimating settings in A); point tables retain gate/telemetry metadata including aperture lifetime seconds; linked polarity campaigns preserve both zero-bias rows |
 | `test_hcpes_api.py` | Server-owned plans are revisioned and previewed without hardware; only a saved reviewed revision launches; completed opposite-polarity runs automatically derive a signed linked campaign |
 | `test_hcpes_analysis.py` | Read-only analysis discovers completed/partial sessions and linked campaigns, types point telemetry with provenance, preserves signed zero ordering, reconstructs condition-completion order, exposes filtered raw intervals, and flags incompatible sources |
-| `test_data_routes.py` | HTTP file listing, containment, refit and sidecar-only merging retain their contracts; analysis work does not block concurrent requests |
+| `test_data_routes.py` | HTTP file listing, containment, refit and sidecar-only merging retain their contracts; repeated merges keep their run identity, merged type, ordinal, and separate deletion target; analysis work does not block concurrent requests |
 | `test_error_log_clear.py` | Clearing the shared Error Log removes old entries across browsers and restarts while retaining event history and showing new errors |
 | `test_telemetry.py` | Frames are stable snapshots; slow clients receive only the newest four frames |
 | `test_static_assets.py` | Served HTML, CSS, page modules and transitive module imports are reachable without a build |
@@ -256,7 +256,9 @@ format tests may call its synchronous methods directly when no worker is active.
 `node tests/js/control-bootstrap.mjs` also loads the real control page's ES
 modules against its actual HTML element IDs, checks server-setting/history
 bootstrap and chart integration, verifies the HTTPS WebSocket URL, and delivers
-a telemetry frame to check Run readouts, Hardware pressure, and plot drawing.
+a telemetry frame to check Run readouts, Hardware pressure, plot drawing, and
+FS-1 chart history restoration. `node tests/js/ell-chart-data.mjs` checks
+actual-point deduplication, nm conversion, and acquisition breaks.
 
 `node tests/js/aperture-card.mjs` checks lifetime/history formatting, cancel and
 confirmed replacement behavior, unavailable/active guards and teardown.
@@ -272,7 +274,8 @@ tests/js/prestart-editor.mjs` checks visual pre-start recipe editing.
 
 `test_dependencies.py` checks simultaneous instance isolation, read-only startup,
 real polling task startup/shutdown, fake-device disconnection, and DMM current
-responses normalized from explicit A/mA/µA forms into base amperes.
+responses normalized from explicit A/mA/µA forms into base amperes. It also
+checks sparse FS-1 chart history and its read-only recovery endpoint.
 
 ## Maintenance regression checks
 

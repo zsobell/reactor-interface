@@ -182,6 +182,9 @@ class Telemetry:
     def trend(self, limit: int = 1800) -> list[dict[str, Any]]:
         return list(self.sup.history)[-limit:]
 
+    def ellipsometer_trend(self, limit: int = 3600) -> list[dict[str, Any]]:
+        return _json_finite(list(self.sup.ellipsometer_history)[-limit:])
+
     # -- websocket fan-out -------------------------------------------------- #
 
     def subscribe(self) -> asyncio.Queue:

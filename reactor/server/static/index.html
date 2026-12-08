@@ -380,6 +380,20 @@
         </details>
         <div class="canvasfill"><canvas id="chart"></canvas></div>
         <div class="legend" id="legend"></div>
+        <div class="ell-chart-block">
+          <div class="ell-chart-head">Ellipsometer live thickness
+            <span class="charthint">FS-1 fit · drag to zoom · arrows pan/zoom · hover for values</span>
+            <span class="grow"></span>
+            <button id="followBtnEllRun" class="mini">Follow live</button>
+            <select id="windowSelEllRun" class="mini">
+              <option value="120">2 min</option><option value="300" selected>5 min</option>
+              <option value="600">10 min</option><option value="1800">30 min</option>
+              <option value="3600">1 hr</option>
+            </select>
+          </div>
+          <canvas id="ellRunChart" class="ell-chart"></canvas>
+          <div class="legend" id="ellRunLegend"></div>
+        </div>
       </section>
 
       <section class="card" id="mfcflowCard">
@@ -563,6 +577,19 @@
           number that counts comes from refitting the acquisition and syncing it
           on the <a href="/analysis" target="_blank" rel="noopener">Analysis page</a>.
         </div>
+        <div class="ell-chart-block">
+          <div class="ell-chart-head">Live thickness
+            <span class="grow"></span>
+            <button id="followBtnEllHw" class="mini">Follow live</button>
+            <select id="windowSelEllHw" class="mini">
+              <option value="120">2 min</option><option value="300" selected>5 min</option>
+              <option value="600">10 min</option><option value="1800">30 min</option>
+              <option value="3600">1 hr</option>
+            </select>
+          </div>
+          <canvas id="ellHwChart" class="ell-chart"></canvas>
+          <div class="legend" id="ellHwLegend"></div>
+        </div>
       </div>
     </section>
 
@@ -694,7 +721,7 @@
     <div class="body" id="hcpesEditor"></div>
   </details>
 
-  <div class="pageversion">Reactor Interface 2.1.9</div>
+  <div class="pageversion">Reactor Interface 2.1.10</div>
 </section>
 
 </main>

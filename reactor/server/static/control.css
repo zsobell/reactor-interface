@@ -108,6 +108,12 @@
      the panel grows a little every frame. Out of flow, it can't. */
   .canvasfill{position:relative;flex:1;min-height:240px}
   .canvasfill>canvas{position:absolute;inset:0;width:100%;height:100%}
+  .ell-chart-block{border-top:1px solid var(--line);margin-top:10px;padding:10px 12px 5px;min-width:0}
+  .ell-chart-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+                  color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  .ell-chart{height:180px;margin-top:6px}
+  [data-pane="hardware"] .ell-chart-block{padding-left:0;padding-right:0}
+  [data-pane="hardware"] .ell-chart{height:220px}
   @media(max-width:1180px){
     .runrow{grid-template-columns:1fr}
     .plotcol{grid-template-rows:auto auto}

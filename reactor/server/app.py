@@ -330,6 +330,10 @@ def create_app(cfg: ReactorConfig | None = None, *, paths: StatePaths | None = N
     async def get_trend(limit: int = 1800) -> dict[str, Any]:
         return {"samples": sup.trend(limit)}
 
+    @app.get("/api/ellipsometer/trend")
+    async def get_ellipsometer_trend() -> dict[str, Any]:
+        return {"samples": sup.telemetry.ellipsometer_trend()}
+
     @app.get("/api/sensor-trend")
     async def get_sensor_trend(key: str, start: float | None = None,
                                end: float | None = None) -> dict[str, Any]:

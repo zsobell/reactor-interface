@@ -892,7 +892,13 @@ via `GET /api/data/files` and `/api/data/file`) or dropped in from disk:
 |---|---|
 | `*_bycycle.csv` | channels vs fractional cycle number, reignite-paused samples already dropped — the usual one |
 | `*_reactor_synced.csv` | the above unioned with the measured ellipsometry rows, from Ellipsometer sync |
+| `*_reactor_synced_02.csv`, `*_reactor_synced_03.csv`, ... | later merges of the same run; each is saved separately without replacing an earlier merge |
 | `*_run.csv` | the raw per-time run export |
+
+The Analysis file picker shows every merge with the run name and date, the
+"merged + ellipsometry" type, and a merge number starting at 01. It opens the
+newest merge by default, including a numbered one. The number is only for the
+merge copy; it does not change the underlying run identity or CSV columns.
 
 A **grid of plot cells** (1–4 columns, adjustable height). Each cell picks its
 own **Y1**, an optional **Y2** on a second right-hand axis, and an **X**

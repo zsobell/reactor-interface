@@ -247,6 +247,11 @@ Run and manual recording files are created exclusively. If a timestamp stem is
 already present, the logger allocates `_02`, `_03`, and so on for the complete
 companion bundle before publishing any handles. Parameters and ellipsometer
 sidecars share that stem; adoption and merged output also avoid replacement.
+Repeated merged exports append `_02`, `_03`, and so on after
+`_reactor_synced`. Analysis resolves each copy through the original run's
+identity file, labels it with its merge number, and treats the newest numbered
+copy as the latest merged result. Removing a numbered copy leaves the run's
+other files intact.
 
 ## Browser and persistence
 
@@ -259,6 +264,11 @@ Diagnostics characterization builder/monitor. `analysis.html` loads
 current in A, and defines
 acquisition order as condition-completion sequence; its hover supplies every
 commanded setpoint plus outcome/provenance.
+The Supervisor keeps up to 3600 actual FS-1 measurements for
+`/api/ellipsometer/trend`; `control.js` merges that history with live telemetry,
+and `ell-chart-data.js` deduplicates points and converts thickness to nm for
+the Run and Hardware charts. The history is in memory and clears on server
+restart; raw sidecar recording remains the persistent source.
 `control-transport.js` owns HTTP/WebSocket lifecycle and gives every restart or
 shutdown probe a per-request timeout within one monotonic overall deadline.
 `control-run-forms.js` owns parameter persistence/modes plus acknowledged active
