@@ -1,6 +1,6 @@
 /** Device tile rendering and the delegated handlers that can command devices. */
 export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, cls,
-                                    reconcile, post, toast, confirmImpl, promptImpl}) {
+                                    reconcile, post, toast, promptImpl}) {
   let mounted = false;
 
   /* Glassman exposes current limit while its front-panel HV is already on.
@@ -59,6 +59,9 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
           <input type="number" step="1" min="0" max="1000" placeholder="mA"
                  id="hvi_${esc(p.id)}" data-f="hvin" style="flex:1;min-width:64px">
           <button data-act="hvset" data-id="${esc(p.id)}">Set current limit</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button data-act="hvoff" data-id="${esc(p.id)}" style="flex:1">HV off</button>
         </div>
         <div class="kv"><span>Commanded current limit</span><span data-f="sp">—</span></div>
         <div class="chips">
@@ -156,6 +159,8 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
         const hvButton = el.querySelector('[data-act="hvset"]');
         if(hvInput) hvInput.disabled = !p.connected || !p.hv_on;
         if(hvButton) hvButton.disabled = !p.connected || !p.hv_on;
+        const hvOffButton = el.querySelector('[data-act="hvoff"]');
+        if(hvOffButton) hvOffButton.disabled = !p.connected;
         chip("chipRem",  p.remote ? "remote" : "local", false, false);
         chip("chipTrip", p.current_trip_enabled ? "I-trip on" : "I-trip off",
                          p.current_trip_enabled, false);
@@ -335,9 +340,11 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
           : `${id} setpoint set to ${done.join(" · ")}; output remains off`, true);
       }else if(button.dataset.act === "psuout"){
         const on = button.dataset.state !== "1";
-        if(on && !confirmImpl(`Turn ON the ${id} output?\n\nIt will source at whatever this supply's setpoints currently are.`)) return;
         await post(`/api/supply/${id}/output`, {on});
         toast(`${id} output ${on ? "ON" : "off"}`, true);
+      }else if(button.dataset.act === "hvoff"){
+        await post("/api/hv/off", {});
+        toast("HV off command sent", true);
       }else if(button.dataset.act === "hvset"){
         const value = readNumber(`#hvi_${cssEscape(id)}`, `${id} current limit`);
         if(value === null) return;
@@ -348,7 +355,7 @@ export function createDevicePanels({$, document, cssEscape, esc, num, sci, put, 
   }
   function inputKeydown(event){
     if(event.key !== "Enter") return;
-    const input = event.target.closest('input[data-f="input"]');
+    const input = event.target.closest('input[data-f="input"], input[data-f="vin"], input[data-f="iin"]');
     if(!input) return;
     const button = input.parentElement.querySelector("button[data-act]");
     if(button && !button.disabled) button.click();

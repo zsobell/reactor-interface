@@ -329,6 +329,10 @@ into its rear-panel **J3**. Firmware revision 02. The reactor polls its
 voltage/current/arc-count monitors at 2 Hz and logs them. Zach turns HV on at
 the front panel. Software can set the current limit only while HV is already
 on; every Set packet carries an 800 V voltage limit. Cleanup commands HV off.
+The Hardware tab also has an **HV off** button that sends the same off command
+immediately while the supply is connected; it does not turn HV on. The button
+remains available when the displayed HV state says off, since that state may
+be stale.
 
 Confirmed on the wire 2026-08-21:
 
@@ -359,6 +363,10 @@ monitors instead of 12-bit, no address byte. Use **102002-168 Rev H**.
 Four programmable DC supplies drive the beam column and the sample stage.
 Identified 2026-08-21 by plugging them in one at a time and watching USB
 enumeration.
+On the Hardware tab, enter voltage, current, or both and press **Set** or
+**Enter** in either field to send the entered setpoints to that supply. The
+output button turns the selected supply on or off directly, without a
+confirmation dialog; setting values alone does not switch an off output on.
 
 | Role | Model | Serial | Port | Rated (from the instrument) |
 |---|---|---|---|---|

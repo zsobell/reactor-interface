@@ -255,6 +255,7 @@ function fakeElement(value = '') {
   };
   const selectors = new Map([['#mfc_ar', fakeElement('4.5')],
     ['#psuv_bias', fakeElement('120')], ['#psui_bias', fakeElement('0.2')],
+    ['#psuv_coil', fakeElement('24')], ['#psui_coil', fakeElement('1.5')],
     ['#hvi_hv', fakeElement('200')]]);
   const calls = [], toasts = [];
   let supplyOutputOn = false;
@@ -266,7 +267,9 @@ function fakeElement(value = '') {
       if(url.endsWith('/current')) return {current:body.amps, output_on:supplyOutputOn};
       return {setpoint_sccm:body.sccm};
     },
-    toast:(...args) => toasts.push(args), confirmImpl:() => true, promptImpl:() => null});
+    toast:(...args) => toasts.push(args),
+    confirmImpl:() => {throw new Error('output toggle must not ask for confirmation');},
+    promptImpl:() => null});
   panels.mount(); panels.mount();
   assert.equal(handlers.click.size, 2, 'mount installs one command and one rename handler');
   const click = [...handlers.click][0];
@@ -275,19 +278,34 @@ function fakeElement(value = '') {
   await click({target:target({dataset:{act:'mfc',id:'ar'}})});
   await click({target:target({dataset:{act:'psuset',id:'bias'}})});
   await click({target:target({dataset:{act:'hvset',id:'hv'}})});
+  await click({target:target({dataset:{act:'hvoff',id:'hv'}})});
   assert.deepEqual(calls, [
     ['/api/valve/dose', {state:true}],
     ['/api/mfc/ar/setpoint', {sccm:4.5}],
     ['/api/supply/bias/voltage', {volts:120}],
     ['/api/supply/bias/current', {amps:0.2}],
     ['/api/hv/hv/current', {milliamps:200}],
+    ['/api/hv/off', {}],
   ]);
-  assert.match(toasts.at(-2)[0], /setpoint set to 120 V · 0.2 A; output remains off/,
+  assert.match(toasts.at(-3)[0], /setpoint set to 120 V · 0.2 A; output remains off/,
     'inactive supply confirmation describes a stored setpoint');
   supplyOutputOn = true;
   await click({target:target({dataset:{act:'psuset',id:'bias'}})});
   assert.match(toasts.at(-1)[0], /energized output set to 120 V · 0.2 A/,
     'energized supply confirmation describes the live output');
+  await click({target:target({dataset:{act:'psuout',id:'bias',state:'0'}})});
+  assert.deepEqual(calls.at(-1), ['/api/supply/bias/output', {on:true}],
+    'output on goes directly to the supply route');
+  for(const [id, field] of [['bias','vin'], ['coil','iin']]) {
+    const button = {disabled:false, click:() => click({target:target({dataset:{act:'psuset',id}})})};
+    const input = fakeElement();
+    input.parentElement = {querySelector:() => button};
+    input.closest = selector => selector.includes(`input[data-f="${field}"]`) ? input : null;
+    const before = calls.length;
+    [...handlers.keydown][0]({key:'Enter',target:input});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, before + 2, `Enter sets both populated values on ${id}`);
+  }
   panels.dispose();
   assert.equal(handlers.click.size, 0, 'dispose removes delegated click handlers');
   assert.equal(handlers.keydown.size, 0, 'dispose removes keyboard handler');
@@ -297,10 +315,11 @@ function fakeElement(value = '') {
 {
   const fields = new Map(['mode','v','i','model','err','arcs','chipHv','chipMode',
     'chipRem','chipTrip','link','faults','sp','hvin'].map(name => [name, fakeElement()]));
-  const setButton = fakeElement();
+  const setButton = fakeElement(), offButton = fakeElement();
   const tile = {querySelector(selector){
     const field = /data-f="([^"]+)"/.exec(selector)?.[1];
-    return field ? fields.get(field) : selector === '[data-act="hvset"]' ? setButton : null;
+    return field ? fields.get(field) : selector === '[data-act="hvset"]' ? setButton
+      : selector === '[data-act="hvoff"]' ? offButton : null;
   }};
   const panels = createDevicePanels({$:() => ({querySelector:()=>tile}),
     document:{}, cssEscape:String, esc:String, num:String, sci:String,
@@ -316,6 +335,7 @@ function fakeElement(value = '') {
   assert.equal(fields.get('mode').textContent,'CC');
   assert.equal(fields.get('mode').classStates.cc,true);
   assert.equal(fields.get('hvin').disabled,false);
+  assert.equal(offButton.disabled,false);
   supply.mode='CV'; supply.voltage_mode=true;
   panels.supplies(state);
   assert.equal(fields.get('mode').textContent,'CV');
@@ -325,6 +345,10 @@ function fakeElement(value = '') {
   assert.equal(fields.get('mode').textContent,'');
   assert.equal(fields.get('hvin').disabled,true);
   assert.equal(setButton.disabled,true);
+  assert.equal(offButton.disabled,false, 'off remains available when displayed HV state is stale');
+  supply.connected=false;
+  panels.supplies(state);
+  assert.equal(offButton.disabled,true);
 }
 
 // MFC telemetry keeps the requested isolation interlock visible in its live tile.

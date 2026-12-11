@@ -774,6 +774,13 @@ def create_app(cfg: ReactorConfig | None = None, *, paths: StatePaths | None = N
             raise HTTPException(status_code=404, detail="no such HV supply")
         return await sup.set_supply_current(supply_id, milliamps)
 
+    @app.post("/api/hv/off")
+    async def turn_hv_off() -> dict[str, Any]:
+        receipts = await sup.hv_off(reason="operator button")
+        if not receipts or any(not row["ok"] for row in receipts):
+            raise HTTPException(status_code=503, detail="HV off command failed")
+        return {"off": True}
+
     @app.post("/api/supply/{supply_id}/output")
     async def set_supply_output(
         supply_id: str, on: bool = Body(..., embed=True)

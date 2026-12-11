@@ -294,6 +294,11 @@ async def main() -> int:
         status, _ = await asgi_call(app, "POST", "/api/supply/hv/current",
                                     {"amps": 0.25})
         c.check("Keithley ampere route refuses Glassman", status == 400)
+        status, api_result = await asgi_call(app, "POST", "/api/hv/off", {})
+        c.check("manual HV off route commands the Glassman",
+                status == 200 and api_result.get("off") is True
+                and hv.hv_off_calls == 1 and hv.hv_on is False)
+        hv.hv_on = True
 
         await vr.tick()
         snap = vr.sup.snapshot

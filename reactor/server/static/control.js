@@ -854,7 +854,7 @@ const {dispose:disposeTransport, post, resume:resumeTransport,
   setLink, suspend:suspendTransport, toast} = transport;
 const devicePanels = createDevicePanels({$, document, cssEscape:value => CSS.escape(value),
   esc, num, sci, put, cls, reconcile, post, toast,
-  confirmImpl:(...args) => confirm(...args), promptImpl:(...args) => prompt(...args)});
+  promptImpl:(...args) => prompt(...args)});
 const runForms = createRunForms({$, document, storage:localStorage, fetchImpl:fetch,
   cls, smoothing, drawChart});
 const runSetupLoader = createRunSetupLoader({$, fetchImpl:fetch, runForms});
